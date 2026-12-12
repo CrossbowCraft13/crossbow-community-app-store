@@ -49,7 +49,7 @@ SHUTDOWN_GRACE = 190  # horizon-server saves the world on SIGTERM; upstream sugg
 
 STATE = {
     "child": None,            # subprocess.Popen of `horizon-server run`
-    "desired": "running",     # "running" | "stopped": what the user asked for
+    "desired": "running",     # "running" | "stopped": what the user asked for (persisted)
     "respawn_delay": 5,
     "supervisor_exit": None,  # how the last child ended
     "init": {"running": False, "returncode": None, "log": []},
@@ -59,6 +59,27 @@ STATE = {
     "auto_prepare_tried": False,
 }
 STATE_LOCK = threading.Lock()
+
+DASH_STATE_PATH = os.path.join(SERVER_DIR, ".dashboard.json")
+
+
+def load_desired():
+    """The user's last start/stop choice survives container restarts."""
+    try:
+        with open(DASH_STATE_PATH) as f:
+            want = json.load(f).get("desired")
+        if want in ("running", "stopped"):
+            STATE["desired"] = want
+    except (OSError, ValueError):
+        pass
+
+
+def save_desired():
+    try:
+        with open(DASH_STATE_PATH, "w") as f:
+            json.dump({"desired": STATE["desired"]}, f)
+    except OSError:
+        pass
 
 # ---------------------------------------------------------------- horizon home
 
@@ -524,6 +545,30 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/dash/prepare-log":
             with STATE_LOCK:
                 return self.send_json(STATE["prepare"])
+        if method == "POST" and path == "/api/dash/start":
+            with STATE_LOCK:
+                STATE["desired"] = "running"
+                STATE["respawn_delay"] = 5
+            save_desired()
+            return self.send_json({"ok": True})
+        if method == "POST" and path == "/api/dash/stop":
+            with STATE_LOCK:
+                STATE["desired"] = "stopped"
+            save_desired()
+            # the API (in the supervisor) saves the world and stops; it exits when done
+            status, _, data, _ = self.api_call("POST", "/api/v1/stop", b"{}")
+            if status != 200 and status not in (502, 503):
+                return self.send_error_json(status, data.decode(errors="replace"))
+            return self.send_json({"ok": True})
+        if method == "POST" and path == "/api/dash/restart":
+            with STATE_LOCK:
+                STATE["desired"] = "running"
+                STATE["respawn_delay"] = 5
+            save_desired()
+            status, _, data, _ = self.api_call("POST", "/api/v1/restart", b"{}")
+            if status == 200 or status in (502, 503):  # 503: the supervisor is down; the loop starts it
+                return self.send_json({"ok": True})
+            return self.send_error_json(status, data.decode(errors="replace"))
         if method == "POST" and path == "/api/dash/login":
             return self.handle_login()
         return self.send_error_json(404, "no such dashboard endpoint")
@@ -836,6 +881,7 @@ def main():
     signal.signal(signal.SIGTERM, handle_sigterm)
     signal.signal(signal.SIGINT, handle_sigterm)
     seed_horizon_home()
+    load_desired()
     threading.Thread(target=supervisor_loop, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", DASH_PORT), Handler)
     log("dashboard listening on 0.0.0.0:%s (Horizon %s)" % (DASH_PORT, current_release_tag()))

@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: gaming
 name: Horizon Minecraft Server
-version: 2026.12.06
+version: 2026.12.12
 tagline: Host a Minecraft server without Java — Horizon, rewritten in Rust
 description: >-
   Run a Minecraft: Java Edition 26.3 dedicated server powered by Horizon — Minecraft rewritten
@@ -22,7 +22,10 @@ description: >-
   Players join at your Umbrel's address, port 25565. By default the whitelist is on and every
   player signs in with their Minecraft account.
 releaseNotes: >-
-  First release of Horizon Server on the Crossbow store.
+  Pinned to a known-good Horizon release (nightly-2026-12-06) instead of the moving nightly
+  channel. Stop now stays stopped (the choice survives container restarts), start/restart are
+  handled by the dashboard, and the first run downloads and prepares Minecraft's game files
+  automatically in the background.
 developer: Horizon contributors (playhorizon.dev)
 website: https://playhorizon.dev
 dependencies: []

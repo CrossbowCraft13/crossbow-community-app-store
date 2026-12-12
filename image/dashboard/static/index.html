@@ -476,7 +476,9 @@ async function refreshLoop() {
     const online = configCache && configCache.server && configCache.server.online_mode !== false;
     ji.replaceChildren(
       running ? el("span", {}, "Players join at ", el("b", {}, `${window.location.hostname}:${port}`),
-        online ? " with a Microsoft/Minecraft account (online mode)." : " — offline mode: no account check, keep it private!") :
+        online ? " with a Microsoft/Minecraft account (online mode)." : " — offline mode: no account check, keep it private!",
+        el("br"), "Clients must match: vanilla Minecraft Java 26.3, or a Horizon launcher on the release this server runs (",
+        el("b", {}, state.release || ""), "). A device whose launcher updated itself past 26.3 can't join until it matches.") :
       el("span", {}, "The server is not running."));
   }
   // poll metrics through the API proxy
@@ -499,9 +501,9 @@ function statCard(v, k) { return el("div", {class:"stat"}, el("div", {class:"v"}
 
 async function control(action) {
   try {
-    await api("/api/v1/" + action, {method: "POST", body: "{}"});
+    await api("/api/dash/" + action, {method: "POST", body: "{}"});
     if (action === "stop") { configCache = null; }
-    toast(action[0].toUpperCase() + action.slice(1) + " sent");
+    toast(action[0].toUpperCase() + action.slice(1) + (action === "stop" ? " — the world is saved first" : " sent"));
   } catch (e) { toast(e.message); }
 }
 async function doUpdate() {

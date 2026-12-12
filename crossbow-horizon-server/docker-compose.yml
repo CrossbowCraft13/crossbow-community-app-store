@@ -10,7 +10,7 @@ services:
 
   server:
     # Digest pin: refresh after each image build (see README "Updating the app").
-    image: ghcr.io/crossbowcraft13/horizon-server:2026.12.06@sha256:f42dc9eefb4d60fdbc25da1a896cec3e2b8d187e5afe6fb8065fdae8a80f8715
+    image: ghcr.io/crossbowcraft13/horizon-server:2026.12.12@sha256:PENDING
     user: "1000:1000"
     init: true
     restart: on-failure
