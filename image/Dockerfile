@@ -1,0 +1,38 @@
+# Horizon (Minecraft Rust Edition) dedicated server with a web dashboard.
+# https://playhorizon.dev/ — upstream image docs: packaging/server/Dockerfile in horizon-rust/horizon.
+#
+# The image holds none of Minecraft's files. The dashboard's setup page imports the game files
+# the user prepares from their own Minecraft 26.3 copy (horizon-prepare), by zip upload or a
+# dropped folder. Nothing of Mojang's is ever downloaded or shipped.
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 curl ca-certificates openssl unzip tini \
+    && rm -rf /var/lib/apt/lists/*
+
+# Bake the newest signed Horizon release at build time (HORIZON_VERSION: nightly, or a tag like
+# nightly-2026-12-06-11cd443). The install script verifies Horizon's signature and SHA-256 pins.
+ARG HORIZON_VERSION=nightly
+COPY image/dashboard /opt/dashboard
+ADD https://dl.playhorizon.dev/install/install.sh /tmp/install.sh
+RUN chmod +x /tmp/install.sh \
+    && HOME=/seed sh /tmp/install.sh --version "$HORIZON_VERSION" \
+    && rm /tmp/install.sh \
+    && mkdir -p /horizon /data/server /data/inbox \
+    && chown -R 1000:1000 /data /horizon
+
+ENV HOME=/horizon \
+    HORIZON_HOME=/horizon \
+    HORIZON_SERVER_DIR=/data/server \
+    HORIZON_INBOX_DIR=/data/inbox \
+    DASH_PORT=3000 \
+    PYTHONUNBUFFERED=1
+
+USER 1000:1000
+WORKDIR /data/server
+EXPOSE 3000 25565
+VOLUME /data
+
+# SIGTERM stops horizon-server cleanly (it saves the world first). Give the runtime
+# stop_grace_period: 3m (the Umbrel compose file does).
+ENTRYPOINT ["/usr/bin/tini", "--", "python3", "-u", "/opt/dashboard/app.py"]

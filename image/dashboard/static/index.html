@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon Server</title>
+<style>
+  :root {
+    --bg: #101014; --bg2: #17171d; --bg3: #1f1f27; --line: #2a2a35;
+    --text: #e8e8ee; --dim: #9a9aa8; --accent: #37b26c; --accent2: #4c8dff;
+    --warn: #e6b450; --bad: #e5604f; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  h2 { font-size: 15px; font-weight: 600; color: var(--text); margin: 0 0 12px; }
+  .muted { color: var(--dim); }
+  .card { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 16px 0; }
+  .stat { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .stat .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .k { color: var(--dim); font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .b-run { background: #113424; color: #4fd68f; } .b-run .dot { background: #4fd68f; }
+  .b-stop { background: #331a1a; color: #e57a6c; } .b-stop .dot { background: #e57a6c; }
+  .b-wait { background: #33290f; color: #e6b450; } .b-wait .dot { background: #e6b450; }
+  button {
+    background: var(--bg3); color: var(--text); border: 1px solid var(--line);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 550;
+  }
+  button:hover { border-color: #3d3d4c; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06130c; }
+  button.danger { background: transparent; border-color: #5a2d29; color: #e57a6c; }
+  button.small { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select {
+    background: var(--bg3); border: 1px solid var(--line); color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font: inherit; width: 100%;
+  }
+  input:focus, select:focus, button:focus { outline: 1px solid var(--accent2); }
+  label { display: block; color: var(--dim); font-size: 12px; margin: 10px 0 4px; }
+  .tabs { display: flex; gap: 4px; margin: 20px 0 14px; flex-wrap: wrap; }
+  .tabs button { border: 1px solid transparent; background: transparent; color: var(--dim); }
+  .tabs button.active { color: var(--text); background: var(--bg2); border-color: var(--line); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  th { color: var(--dim); font-weight: 550; }
+  .console {
+    background: #0b0b0f; border: 1px solid var(--line); border-radius: var(--radius);
+    height: 380px; overflow-y: auto; padding: 10px 12px;
+    font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+  }
+  .cmdrow { display: flex; gap: 8px; margin-top: 10px; }
+  canvas { width: 100%; height: 90px; display: block; }
+  .chart { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 8px; }
+  .chart .t { font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; }
+  .hidden { display: none !important; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; font-size: 13px; }
+  .kv div:nth-child(odd) { color: var(--dim); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bg3);
+    border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; box-shadow: 0 8px 30px #000a; }
+  .setup-hero { text-align: center; padding: 40px 20px; }
+  .steps { text-align: left; max-width: 560px; margin: 0 auto; }
+  .steps .card { margin-bottom: 14px; }
+  a { color: var(--accent2); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  code { background: var(--bg3); padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--dim);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="app"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (sel, el=document) => el.querySelector(sel);
+const el = (tag, attrs={}, ...children) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) n.append(c);
+  return n;
+};
+let toastTimer = null;
+function toast(msg, ms=4000) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = el("div", {class:"toast"}, msg);
+  document.body.append(t);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), ms);
+}
+async function api(path, opts={}) {
+  const res = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+function pick(obj, keys) {
+  for (const k of keys) if (obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
+  return undefined;
+}
+function fmtBytes(n) {
+  if (n == null) return "–";
+  const u = ["B","KB","MB","GB"]; let i = 0;
+  while (n >= 1024 && i < u.length-1) { n /= 1024; i++; }
+  return n.toFixed(1) + " " + u[i];
+}
+
+// ---------------------------------------------------------------- state
+let state = null;          // from /api/dash/state
+let metrics = [];          // [{t, tps, mspt, players, ram, cpu}]
+let consoleLines = [];
+let activeTab = "overview";
+let consoleSSE = null;
+let configCache = null;
+
+const app = $("#app");
+
+// ---------------------------------------------------------------- setup view
+function renderSetup() {
+  app.replaceChildren();
+  const init = state.init || {};
+  const importing = state.import && state.import.running;
+  const initRunning = init.running;
+
+  const worldIn = el("input", {id:"f-world", value:"world", placeholder:"world"});
+  const seedIn = el("input", {id:"f-seed", placeholder:"leave empty for a random seed"});
+  const portIn = el("input", {id:"f-port", value:"25565", type:"number"});
+  const eulaIn = el("input", {id:"f-eula", type:"checkbox", style:"width:auto"});
+  const wlIn = el("input", {id:"f-wl", type:"checkbox", checked:"", style:"width:auto"});
+  const playerIn = el("input", {id:"f-player", placeholder:"Your Minecraft account name (optional)"});
+  const opIn = el("input", {id:"f-op", placeholder:"Name of the first operator (optional)"});
+  const offlineIn = el("input", {id:"f-offline", type:"checkbox", style:"width:auto"});
+  const fileIn = el("input", {id:"f-zip", type:"file", accept:".zip", style:"width:auto"});
+
+  const initBtn = el("button", {class:"primary", onclick: doInit}, "Create server");
+  const importBtn = el("button", {onclick: doUpload}, importLabel());
+  const scanBtn = el("button", {onclick: doScan}, "Scan dropped folder");
+
+  function importLabel() { return (importing ? "Importing… " : "") + "Upload prepared game files (.zip)"; }
+
+  async function refresh() {
+    state = await api("/api/dash/state");
+    if (state.initialized) { renderApp(); return; }
+    fileIn.disabled = importing || state.import.running;
+    importBtn.disabled = importing || state.import.running;
+    scanBtn.disabled = importing || state.import.running;
+    importBtn.replaceChildren(importLabel());
+  }
+  setInterval(() => refresh().catch(()=>{}), 3000);
+
+  async function doInit() {
+    if (!$("#f-eula").checked) return toast("Please accept the Minecraft EULA first (https://aka.ms/MinecraftEULA)");
+    initBtn.disabled = true; initBtn.replaceChildren(el("span", {class:"spinner"}), " Creating…");
+    try {
+      await api("/api/dash/init", {method: "POST", body: JSON.stringify({
+        eula: true,
+        world: $("#f-world").value.trim() || "world",
+        seed: $("#f-seed").value.trim(),
+        port: $("#f-port").value.trim(),
+        whitelist: $("#f-wl").checked,
+        players: [$("#f-player").value.trim()].filter(Boolean),
+        op: $("#f-op").value.trim(),
+        offline: $("#f-offline").checked,
+      })});
+      toast("Creating the server… this looks up accounts and writes server.toml");
+    } catch (e) { toast(e.message); initBtn.disabled = false; }
+    pollInit();
+  }
+  async function pollInit() {
+    try {
+      const s = await api("/api/dash/state");
+      state = s;
+      if (s.initialized) { renderApp(); return; }
+      if (s.init.running || s.init.returncode == null) setTimeout(pollInit, 2000);
+      else { initBtn.disabled = false; initBtn.replaceChildren("Create server"); renderInitLog(); }
+    } catch (e) { setTimeout(pollInit, 3000); }
+  }
+  function doUpload() {
+    const f = fileIn.files[0];
+    if (!f) return toast("Choose the .zip of your prepared 26.3 folder first");
+    const fd = new FormData();
+    fd.append("file", f);
+    importBtn.disabled = true;
+    toast("Uploading — this can take a while for large zips");
+    fetch("/api/dash/import-upload", {method:"POST", body: fd})
+      .then(r => r.json()).then(b => { if (b.error) throw new Error(b.error); toast(b.message); pollImport(); })
+      .catch(e => { toast(e.message); importBtn.disabled = false; });
+  }
+  function doScan() {
+    importBtn.disabled = true;
+    api("/api/dash/import-scan", {method:"POST"}).then(b => { toast(b.message || b.error); pollImport(); })
+      .catch(e => toast(e.message));
+  }
+  function pollImport() {
+    api("/api/dash/import-log").then(im => {
+      state.import = im;
+      if (im.running) setTimeout(pollImport, 2000);
+      else {
+        toast(im.returncode === 0 ? "Game files imported — start the server" : "Import failed (see log below)");
+        importBtn.disabled = false; importBtn.replaceChildren(importLabel());
+        renderImportLog();
+      }
+    });
+  }
+
+  const initLog = el("div", {class:"console hidden", style:"height:160px"});
+  function renderInitLog() {
+    initLog.classList.remove("hidden");
+    initLog.replaceChildren((state.init.log || []).join("\n"));
+    initLog.scrollTop = initLog.scrollHeight;
+  }
+  const importLog = el("div", {class:"console hidden", style:"height:160px"});
+  function renderImportLog() {
+    if (!state.import || !state.import.log || !state.import.log.length) return;
+    importLog.classList.remove("hidden");
+    importLog.replaceChildren(state.import.log.join("\n"));
+    importLog.scrollTop = importLog.scrollHeight;
+  }
+
+  app.append(
+    el("div", {class:"setup-hero"},
+      el("div", {style:"font-size:40px"}, "⛏️"),
+      el("h1", {style:"justify-content:center"}, "Set up your Horizon server"),
+      el("p", {class:"muted"}, "Horizon is Minecraft: Java Edition 26.3, rewritten in Rust. Nothing of Mojang's is downloaded or shipped:",
+        " the server needs the prepared game files from your own copy of Minecraft 26.3."),
+      el("div", {class:"steps"},
+        el("div", {class:"card"},
+          el("h2", {}, "1 · Prepare game files on your computer"),
+          el("p", {class:"muted"}, "On the computer where you play Minecraft 26.3 (Java 25 needed once):"),
+          el("code", {}, "horizon-prepare --prepare --server-jar /path/to/server.jar"),
+          el("p", {class:"muted"}, "Then either upload the prepared ",
+            el("code", {}, "26.3"), " folder's .zip below, or copy it to the app's ",
+            el("code", {}, "inbox"), " folder (SMB / file manager) and press Scan. Prepared folder found: ",
+            el("b", {}, String((state.resources || []).length)))),
+        el("div", {class:"card"},
+          el("h2", {}, "2 · Create the server"),
+          el("label", {}, "World name"), worldIn,
+          el("label", {}, "Seed"), seedIn,
+          el("label", {}, "Port (players join at your-umbrel-address:port)"), portIn,
+          el("div", {style:"display:flex; gap:8px; align-items:center"},
+            eulaIn, el("span", {class:"muted"}, "I accept the Minecraft EULA (aka.ms/MinecraftEULA)")),
+          el("label", {}, "Whitelist (recommended)"),
+          el("div", {style:"display:flex; gap:8px; align-items:center"}, wlIn, el("span", {class:"muted"}, "Only listed players may join")),
+          el("label", {}, "First player (whitelisted)"), playerIn,
+          el("label", {}, "First operator (OP)"), opIn,
+          el("label", {}, "Offline mode (no account check — LAN/VPN only!)"),
+          el("div", {style:"display:flex; gap:8px; align-items:center"}, offlineIn, el("span", {class:"muted"}, "Anyone who reaches the server joins under any name")),
+          el("div", {style:"margin-top:14px; display:flex; gap:8px"}, initBtn)),
+        el("div", {class:"card"},
+          el("h2", {}, "Game files (step 1)"),
+          el("div", {style:"display:flex; gap:8px; flex-wrap:wrap; align-items:center"}, fileIn, importBtn, scanBtn),
+          el("p", {class:"muted"}, "You can also do this later — the server will refuse to start until the prepared files are in place.")),
+        initLog, importLog)));
+  renderImportLog();
+}
+
+// ---------------------------------------------------------------- main app view
+function renderApp() {
+  app.replaceChildren();
+  const header = el("div", {class:"row", style:"align-items:center; justify-content:space-between"},
+    el("h1", {}, "⛏️ Horizon Server", el("span", {class:"muted", style:"font-size:12px; font-weight:400"}, state.release || "")),
+    el("div", {class:"row", style:"align-items:center"},
+      el("span", {id:"phase-badge"}),
+      el("button", {id:"btn-panel", onclick: openPanel}, "Native panel"),
+      el("button", {id:"btn-update", onclick: doUpdate}, "Update"),
+      el("button", {id:"btn-start", onclick: () => control("start"), class:"primary"}, "Start"),
+      el("button", {id:"btn-stop", onclick: () => control("stop"), class:"danger"}, "Stop"),
+      el("button", {id:"btn-restart", onclick: () => control("restart")}, "Restart")));
+
+  const stats = el("div", {class:"stats", id:"stats"});
+
+  const tabs = el("div", {class:"tabs"});
+  const views = {};
+  for (const [id, label] of [["overview","Overview"],["console","Console"],["players","Players"],["backups","Backups"],["settings","Settings"]]) {
+    const b = el("button", {onclick: () => switchTab(id)}, label);
+    tabs.append(b);
+    views[id] = {button: b, node: el("div", {class:"hidden"})};
+    app.append(views[id].node);
+  }
+  function switchTab(id) {
+    activeTab = id;
+    for (const [vid, v] of Object.entries(views)) {
+      v.node.classList.toggle("hidden", vid !== id);
+      v.button.classList.toggle("active", vid === id);
+    }
+    if (id === "console") { connectConsole(); }
+    if (id === "players") renderPlayers();
+    if (id === "backups") renderBackups();
+    if (id === "settings") renderSettings();
+  }
+
+  app.append(header, stats, tabs);
+  buildOverview(views.overview.node);
+  buildConsole(views.console.node);
+  views.players.node.append(el("div", {class:"card"}, el("h2", {}, "Players"), el("div", {id:"players-body"}, "…")));
+  views.backups.node.append(el("div", {class:"card"}, el("h2", {}, "Backups"), el("div", {id:"backups-body"}, "…")));
+  views.settings.node.append(el("div", {class:"card"}, el("h2", {}, "Settings (server.toml)"), el("div", {id:"settings-body"}, "…")));
+  switchTab("overview");
+
+  refreshLoop();
+  if (activeTab === "console") connectConsole();
+}
+
+// ---- overview
+let charts = {};
+function buildOverview(node) {
+  node.replaceChildren(
+    el("div", {class:"card", style:"margin-bottom:14px"},
+      el("h2", {}, "How players join"),
+      el("div", {id:"join-info", class:"muted"}, "…")),
+    el("div", {class:"grid2", id:"charts"},
+      ...["TPS", "MSPT (ms)", "RAM", "CPU %"].map((t, i) => {
+        const c = el("canvas", {width:"600", height:"180"});
+        charts[t] = {canvas: c, data: []};
+        return el("div", {class:"chart"}, el("div", {class:"t"}, el("span", {}, t), el("span", {id:"cv-"+i}, "–")), c);
+      })),
+    el("div", {class:"card", style:"margin-top:14px"},
+      el("h2", {}, "About"),
+      el("div", {class:"muted"},
+        "Horizon is Minecraft: Java Edition 26.3 rewritten in Rust — one native program, no Java.",
+        el("br"), "Vanilla 26.3 clients and Horizon clients can join. Docs: ",
+        el("a", {href:"https://playhorizon.dev/docs", target:"_blank"}, "playhorizon.dev/docs"))));
+}
+
+function drawChart(name, value, color) {
+  const c = charts[name];
+  if (!c) return;
+  c.data.push(value);
+  if (c.data.length > 240) c.data.shift();
+  const cv = c.canvas, ctx = cv.getContext("2d");
+  const w = cv.width = cv.clientWidth * 2, h = cv.height = 180;
+  ctx.clearRect(0, 0, w, h);
+  const d = c.data, min = Math.min(...d, 0), max = Math.max(...d, 1);
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
+  d.forEach((v, i) => {
+    const x = (i / Math.max(d.length - 1, 1)) * (w - 20) + 10;
+    const y = h - 12 - ((v - min) / (max - min || 1)) * (h - 30);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.stroke();
+}
+
+async function refreshLoop() {
+  try {
+    state = await api("/api/dash/state");
+  } catch (e) { /* keep last */ }
+  if (!state) return;
+  if (!state.initialized) { renderSetup(); return; }
+  const st = state.status || {};
+  const sample = st.sample || {};
+  const running = state.api_up;
+  const phase = running ? (st.phase || "running") : (state.supervisor_alive ? "starting" : "stopped");
+
+  const badge = $("#phase-badge");
+  if (badge) {
+    const cls = running ? "b-run" : (state.supervisor_alive ? "b-wait" : "b-stop");
+    badge.className = "badge " + cls;
+    badge.replaceChildren(el("span", {class:"dot"}), phase);
+  }
+  const setBtn = (id, dis) => { const b = $(id); if (b) b.disabled = dis; };
+  setBtn("#btn-start", running || state.supervisor_alive);
+  setBtn("#btn-stop", !state.supervisor_alive);
+  setBtn("#btn-restart", !running);
+  setBtn("#btn-update", !running);
+  setBtn("#btn-panel", !running);
+
+  // stats
+  const tps = pick(sample, ["tps", "TPS"]);
+  const mspt = pick(sample, ["mspt", "MSPT"]);
+  const players = pick(sample, ["players", "online", "player_count"]);
+  const ram = pick(sample, ["ram_bytes", "ram", "memory_bytes", "memory"]);
+  const cpu = pick(sample, ["cpu", "cpu_percent"]);
+  const stats = $("#stats");
+  if (stats) {
+    stats.replaceChildren(
+      statCard(running ? (tps != null ? Number(tps).toFixed(1) : "–") : "–", "TPS"),
+      statCard(running && mspt != null ? Number(mspt).toFixed(1) + " ms" : "–", "MSPT"),
+      statCard(running ? String(players ?? "–") + " / " + ((st.sample||{}).max_players ?? (configCache?.server?.max_players) ?? "?") : "–", "Players"),
+      statCard(running ? fmtBytes(Number(ram)) : "–", "RAM"),
+      statCard(running && cpu != null ? Number(cpu).toFixed(1) + "%" : "–", "CPU"));
+  }
+  if (running && tps != null) {
+    drawChart("TPS", Number(tps), "#4fd68f");
+    if (mspt != null) drawChart("MSPT (ms)", Number(mspt), "#e6b450");
+    if (ram != null) drawChart("RAM", Number(ram) / 1e9, "#4c8dff");
+    if (cpu != null) drawChart("CPU %", Number(cpu), "#b07ae6");
+    const labels = ["TPS", "MSPT (ms)", "RAM", "CPU %"];
+    labels.forEach((l, i) => { const s = $("#cv-" + i); if (s) s.textContent = l; });
+  }
+  // join info
+  const ji = $("#join-info");
+  if (ji) {
+    const port = (configCache && configCache.server && configCache.server.port) || 25565;
+    const online = configCache && configCache.server && configCache.server.online_mode !== false;
+    ji.replaceChildren(
+      running ? el("span", {}, "Players join at ", el("b", {}, `${window.location.hostname}:${port}`),
+        online ? " with a Microsoft/Minecraft account (online mode)." : " — offline mode: no account check, keep it private!") :
+      el("span", {}, "The server is not running."));
+  }
+  // poll metrics through the API proxy
+  if (running) {
+    api("/api/v1/metrics?since=" + Math.floor(Date.now()/1000 - 30)).then(m => {
+      const samples = m.samples || [];
+      for (const s of samples.slice(-2)) {
+        const t2 = pick(s, ["tps", "TPS"]); const m2 = pick(s, ["mspt", "MSPT"]);
+        const r = pick(s, ["ram_bytes", "ram", "memory_bytes", "memory"]); const c2 = pick(s, ["cpu", "cpu_percent"]);
+        if (t2 != null) drawChart("TPS", Number(t2), "#4fd68f");
+        if (m2 != null) drawChart("MSPT (ms)", Number(m2), "#e6b450");
+        if (r != null) drawChart("RAM", Number(r) / 1e9, "#4c8dff");
+        if (c2 != null) drawChart("CPU %", Number(c2), "#b07ae6");
+      }
+    }).catch(() => {});
+    if (!configCache) configCache = await api("/api/v1/config").then(c => c.config).catch(() => null);
+    if (configCache) { const ji2 = $("#join-info"); if (ji2 && !ji2.textContent.includes("Players join")) {} }
+  }
+  setTimeout(refreshLoop, 3000);
+}
+function statCard(v, k) { return el("div", {class:"stat"}, el("div", {class:"v"}, v), el("div", {class:"k"}, k)); }
+
+async function control(action) {
+  try {
+    await api("/api/v1/" + action, {method: "POST", body: "{}"});
+    if (action === "stop") { configCache = null; }
+    toast(action[0].toUpperCase() + action.slice(1) + " sent");
+  } catch (e) { toast(e.message); }
+}
+async function doUpdate() {
+  if (!confirm("Download the newest Horizon release and restart the server on it? The world is backed up first.")) return;
+  try { await api("/api/v1/update", {method:"POST", body:"{}"}); toast("Update started — the panel shows progress"); }
+  catch (e) { toast(e.message); }
+}
+async function openPanel() {
+  try {
+    const b = await api("/api/dash/panel-login", {method:"POST", body:"{}"});
+    window.open(b.url, "_blank");
+  } catch (e) { toast(e.message); }
+}
+
+// ---- console
+function buildConsole(node) {
+  const log = el("div", {class:"console", id:"console-log"});
+  const input = el("input", {placeholder:"Console command, e.g. say hello  ·  /help", autocomplete:"off"});
+  input.addEventListener("keydown", async e => {
+    if (e.key !== "Enter" || !input.value.trim()) return;
+    const line = input.value.trim(); input.value = "";
+    consoleLines.push("» " + line);
+    drawConsole();
+    try {
+      const r = await api("/api/v1/command", {method:"POST", body: JSON.stringify({line})});
+      for (const l of (r.lines || [])) consoleLines.push(l);
+      if (!(r.lines||[]).length) consoleLines.push("(no output)");
+    } catch (err) { consoleLines.push("error: " + err.message); }
+    drawConsole();
+  });
+  node.replaceChildren(log, el("div", {class:"cmdrow"}, input));
+}
+function drawConsole() {
+  const log = $("#console-log");
+  if (!log) return;
+  log.replaceChildren(consoleLines.slice(-800).join("\n"));
+  log.scrollTop = log.scrollHeight;
+}
+function connectConsole() {
+  if (consoleSSE) return;
+  consoleSSE = new EventSource("/api/v1/events?types=log,join,leave,chat,death,kick,phase");
+  consoleSSE.onmessage = ev => {
+    try {
+      const d = JSON.parse(ev.data);
+      const line = typeof d === "string" ? d : (d.line || d.message || JSON.stringify(d));
+      consoleLines.push(line);
+      drawConsole();
+    } catch { consoleLines.push(ev.data); drawConsole(); }
+  };
+  consoleSSE.onerror = () => { consoleSSE.close(); consoleSSE = null; setTimeout(connectConsole, 4000); };
+}
+
+// ---- players
+async function renderPlayers() {
+  const body = $("#players-body");
+  if (!body) return;
+  try {
+    const p = await api("/api/v1/players");
+    configCache = configCache || {};
+    const tbl = el("table", {},
+      el("tr", {}, el("th", {colspan:"6"}, "Online")),
+      ...(p.online || []).map(pl => el("tr", {},
+        el("td", {}, pl.name || ""),
+        el("td", {class:"muted"}, pl.address || ""),
+        el("td", {class:"muted"}, pl.ping_ms != null ? pl.ping_ms + " ms" : ""),
+        el("td", {class:"muted"}, "op " + (pl.op_level ?? 0)),
+        el("td", {}, el("button", {class:"small", onclick: () => playerAction("players/kick", pl.name)}, "Kick")),
+        el("td", {}, el("button", {class:"small danger", onclick: () => playerAction("players/ban", pl.name)}, "Ban")))),
+      el("tr", {}, el("th", {colspan:"6"}, "Whitelist") ),
+      el("tr", {}, el("td", {colspan:"6"},
+        el("span", {class:"muted"}, (p.whitelist?.enabled ? "on" : "off") + ": "),
+        (p.whitelist?.players || []).map(w => w.name || w).join(", ") || "empty")),
+      el("tr", {}, el("th", {colspan:"6"}, "Operators")),
+      el("tr", {}, el("td", {colspan:"6", class:"muted"}, (p.ops || []).map(o => o.name || o).join(", ") || "none")),
+      el("tr", {}, el("th", {colspan:"6"}, "Bans")),
+      el("tr", {}, el("td", {colspan:"6", class:"muted"},
+        (p.bans || []).map(b => b.name || b).join(", ") || "none",
+        (p.ip_bans || []).length ? " · IPs: " + p.ip_bans.map(b => b.ip || b).join(", ") : "")));
+    const add = el("input", {placeholder:"Add player to whitelist…"});
+    add.addEventListener("keydown", async e => {
+      if (e.key === "Enter" && add.value.trim()) {
+        await playerAction("whitelist/add", add.value.trim(), true); add.value = ""; renderPlayers();
+      }
+    });
+    body.replaceChildren(tbl, el("div", {class:"cmdrow", style:"max-width:400px"}, add));
+  } catch (e) { body.replaceChildren("The server is not running."); }
+}
+async function playerAction(action, name, quiet) {
+  if (action === "players/ban" && !confirm("Ban " + name + "?")) return;
+  try {
+    const r = await api("/api/v1/" + action, {method:"POST", body: JSON.stringify({name})});
+    if (!quiet) toast((r.output || []).join(" ") || "done");
+  } catch (e) { toast(e.message); }
+}
+
+// ---- backups
+async function renderBackups() {
+  const body = $("#backups-body");
+  if (!body) return;
+  try {
+    const b = await api("/api/v1/backups");
+    const rows = (b.backups || []).map(x => el("tr", {},
+      el("td", {}, x.name),
+      el("td", {class:"muted"}, fmtBytes(x.bytes)),
+      el("td", {}, el("a", {href: "/api/v1/backups/download?name=" + encodeURIComponent(x.name)}, "Download")),
+      el("td", {}, el("button", {class:"small", onclick: () => restoreBackup(x.name)}, "Restore")),
+      el("td", {}, el("button", {class:"small danger", onclick: () => deleteBackup(x.name)}, "Delete"))));
+    const btn = el("button", {class:"primary", onclick: async () => {
+      try { await api("/api/v1/backups", {method:"POST", body:"{}"}); toast("Backup created"); renderBackups(); }
+      catch (e) { toast(e.message); }
+    }}, "Back up now");
+    body.replaceChildren(el("div", {style:"margin-bottom:12px"}, btn),
+      el("table", {}, rows.length ? rows : el("tr", {}, el("td", {class:"muted"}, "No backups yet."))));
+  } catch (e) { body.replaceChildren("The server is not running."); }
+}
+async function restoreBackup(name) {
+  if (!confirm("Restore the world from " + name + "? The game restarts on the backup; the current world is kept in backups/.")) return;
+  try { await api("/api/v1/restore", {method:"POST", body: JSON.stringify({name})}); toast("Restoring — the game restarts"); }
+  catch (e) { toast(e.message); }
+}
+async function deleteBackup(name) {
+  if (!confirm("Delete backup " + name + "?")) return;
+  try { await api("/api/v1/backups?name=" + encodeURIComponent(name), {method:"DELETE"}); renderBackups(); }
+  catch (e) { toast(e.message); }
+}
+
+// ---- settings
+const EDITABLE = [
+  ["server", "motd", "Message of the day"],
+  ["server", "max_players", "Max players"],
+  ["server", "online_mode", "Online mode (account check)", "bool"],
+  ["server", "whitelist", "Whitelist", "bool"],
+  ["world", "difficulty", "Difficulty (peaceful/easy/normal/hard)"],
+  ["world", "game_mode", "Game mode (survival/creative/adventure/spectator)"],
+  ["world", "hardcore", "Hardcore", "bool"],
+  ["server", "view_distance", "View distance"],
+  ["server", "simulation_distance", "Simulation distance"],
+];
+async function renderSettings() {
+  const body = $("#settings-body");
+  if (!body) return;
+  try {
+    const c = await api("/api/v1/config");
+    configCache = c.config;
+    const inputs = {};
+    const form = el("div");
+    for (const [sec, key, label, kind] of EDITABLE) {
+      let val = (c.config?.[sec] || {})[key];
+      if (kind === "bool") {
+        const cb = el("input", {type:"checkbox", style:"width:auto"});
+        cb.checked = val === true || val === "true";
+        inputs[sec + "." + key] = {kind, input: cb};
+        form.append(el("label", {}, label), el("div", {style:"display:flex;gap:8px;align-items:center"}, cb));
+      } else {
+        const inp = el("input", {value: val == null ? "" : String(val)});
+        inputs[sec + "." + key] = {kind, input: inp};
+        form.append(el("label", {}, label), inp);
+      }
+    }
+    const save = el("button", {class:"primary", onclick: async () => {
+      const changes = {};
+      for (const [k, v] of Object.entries(inputs)) {
+        if (v.kind === "bool") changes[k] = v.input.checked;
+        else if (v.input.value !== "") changes[k] = v.input.value;
+      }
+      try {
+        const r = await api("/api/v1/config", {method:"PATCH", body: JSON.stringify({changes})});
+        toast("Saved. Applied now: " + JSON.stringify(r.applied || []) + (r.restart?.length ? " · needs restart: " + r.restart.join(", ") : ""));
+      } catch (e) { toast(e.message); }
+    }}, "Save");
+    body.replaceChildren(form, el("div", {style:"margin-top:14px"}, save),
+      el("p", {class:"muted"}, "Some changes apply at once; the rest at the next restart (the save tells you which)."));
+  } catch (e) { body.replaceChildren("The server is not running — settings come from server.toml once it starts."); }
+}
+
+// ---------------------------------------------------------------- boot
+(async function boot() {
+  try {
+    state = await api("/api/dash/state");
+    if (state.password_required && !document.cookie.includes("dash_session=")) {
+      // minimal password prompt loop
+      const pw = prompt("Dashboard password");
+      const r = await fetch("/api/dash/login", {method:"POST", body: JSON.stringify({password: pw})});
+      if (!r.ok) { document.body.innerHTML = "<p style='padding:40px'>Wrong password.</p>"; return; }
+      state = await api("/api/dash/state");
+    }
+  } catch (e) {
+    app.replaceChildren(el("p", {style:"padding:40px"}, "The dashboard is starting… (" + e.message + ")"));
+    setTimeout(() => location.reload(), 3000);
+    return;
+  }
+  if (state.initialized) renderApp(); else renderSetup();
+})();
+</script>
+</body>
+</html>

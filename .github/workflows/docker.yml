@@ -1,0 +1,53 @@
+name: Build and publish the Horizon Server image
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "image/**"
+      - ".github/workflows/docker.yml"
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/crossbowcraft13/horizon-server
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read Horizon version and app version
+        id: ver
+        run: |
+          HORIZON="$(cat image/HORIZON_VERSION)"
+          APP="$(grep -E '^version:' crossbow-horizon-server/umbrel-app.yml | awk '{print $2}' | tr -d '\"')"
+          echo "horizon=$HORIZON" >> "$GITHUB_OUTPUT"
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: image/Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            HORIZON_VERSION=${{ steps.ver.outputs.horizon }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.ver.outputs.app }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

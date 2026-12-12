@@ -1,0 +1,31 @@
+version: "3.7"
+
+services:
+
+  app_proxy:
+    environment:
+      # The format here is: <app-id>_<docker-service-name>_1
+      APP_HOST: crossbow-horizon-server_server_1
+      APP_PORT: 3000
+
+  server:
+    image: ghcr.io/crossbowcraft13/horizon-server:2026.12.06
+    user: "1000:1000"
+    init: true
+    restart: on-failure
+    # SIGTERM makes horizon-server save the world and stop cleanly; give it time.
+    stop_grace_period: 3m
+    environment:
+      DASH_PORT: "3000"
+    volumes:
+      # Horizon's install dir: releases, `current` symlink, prepared game-files. Persists across
+      # restarts so the built-in updater works and stays updated.
+      - ${APP_DATA_DIR}/data/horizon:/horizon
+      # The server folder: server.toml, the world, backups, logs.
+      - ${APP_DATA_DIR}/data/server:/data/server
+      # Drop a prepared 26.3 folder here (SMB/file manager) and press "Scan" in the dashboard.
+      - ${APP_DATA_DIR}/data/inbox:/data/inbox
+    # Only the game protocol is published raw; the dashboard goes through app_proxy (Umbrel login
+    # in front of it).
+    ports:
+      - "25565:25565/tcp"
