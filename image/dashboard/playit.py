@@ -27,6 +27,7 @@ PROVISION_FILE = os.path.join(PLAYIT_DIR, "playit-secret")  # what the daemon wr
 SOCK = os.path.join(PLAYIT_DIR, "playit.sock")
 
 CLAIM_URL_RE = re.compile(r"https://playit\.gg/claim/[A-Za-z0-9]+")
+AUTH_ERROR_RE = re.compile(r"InvalidAgentKey|no longer valid|Invalid secret", re.I)
 
 P = {
     "enabled": False,       # user asked for the tunnel
@@ -35,6 +36,8 @@ P = {
     "claim_url": None,
     "log": [],
     "respawn_delay": 5,
+    "last_alive": 0.0,
+    "auth_failed_handled": False,
 }
 P_LOCK = threading.Lock()
 _procs = {"daemon": None, "setup": None}
@@ -77,11 +80,13 @@ def set_enabled(on):
 
 
 def relink():
-    """Restart the claim flow (a fresh link; old ones expire)."""
+    """A fresh claim: drop the old identity (a rejected one keeps failing) and start over."""
     _kill()
+    clear_secret()
     with P_LOCK:
         P["respawn_delay"] = 5
-    _dlog("refreshing the playit connection")
+        P["auth_failed_handled"] = False
+    _dlog("starting a fresh claim")
     start()
 
 
@@ -95,14 +100,15 @@ def set_secret(secret):
     with P_LOCK:
         P["claimed"] = True
         P["claim_url"] = None
+        P["auth_failed_handled"] = False
     _dlog("agent secret saved; (re)starting the daemon")
     _kill()
     start()
     return True
 
 
-def reset():
-    _kill()
+def clear_secret():
+    """Forget the saved identity (it was rejected or the user asked for a fresh claim)."""
     for f in (SECRET_FILE, PROVISION_FILE):
         try:
             os.unlink(f)
@@ -110,7 +116,14 @@ def reset():
             pass
     with P_LOCK:
         P["claimed"] = False
+
+
+def reset():
+    _kill()
+    clear_secret()
+    with P_LOCK:
         P["claim_url"] = None
+        P["auth_failed_handled"] = False
     _dlog("playit identity reset; claim again to reconnect")
     if P["enabled"]:
         start()
@@ -163,9 +176,12 @@ def start():
         os.unlink(SOCK)
     except OSError:
         pass
+    with P_LOCK:
+        P["auth_failed_handled"] = False
     secret = read_secret()
     with P_LOCK:
         P["claimed"] = secret is not None
+        P["last_alive"] = time.time()
 
     if secret:
         _dlog("starting playit daemon with the saved agent secret")
@@ -179,75 +195,107 @@ def start():
                "daemon", _on_daemon_line)
         with P_LOCK:
             P["running"] = True
+        start_setup()
 
-        def on_setup(line):
-            m = CLAIM_URL_RE.search(line)
-            if m:
-                with P_LOCK:
-                    P["claim_url"] = m.group(0)
 
-        _spawn([PLAYIT_CLI, "--socket-path", SOCK, "setup"], "setup", on_setup)
+def start_setup():
+    """Run the claim helper: prints the claim URL, provisions the daemon once claimed."""
+    def target():
+        # the CLI connects over the daemon's IPC socket: give it a moment to bind,
+        # otherwise the first attempt dies with "Could not connect to the playit service"
+        for _ in range(25):
+            if os.path.exists(SOCK):
+                break
+            time.sleep(0.2)
+        proc = _spawn([PLAYIT_CLI, "--socket-path", SOCK, "setup"], "setup", on_setup)
+        if proc:
+            proc.wait()
+    def on_setup(line):
+        m = CLAIM_URL_RE.search(line)
+        if m:
+            with P_LOCK:
+                P["claim_url"] = m.group(0)
+    threading.Thread(target=target, daemon=True).start()
 
-        def watch_claim():
-            # once the claim is provisioned, the daemon writes the secret file: keep our copy,
-            # then run the daemon directly with it (it ignores the file on boot)
-            waited = 0
-            while waited < 3600:
-                time.sleep(3)
-                waited += 3
-                proc = _procs.get("setup")
-                if proc is None or proc.poll() is not None:
-                    with P_LOCK:
-                        url = P["claim_url"]
-                    if proc is not None and proc.poll() != 0 and not read_secret():
-                        _dlog("claim setup ended without a claim; press the claim link again "
-                              "for a fresh one")
+    def watch_claim():
+        # once the claim is provisioned, the daemon writes the secret file: keep our copy,
+        # then run the daemon directly with it (it ignores the file on boot)
+        waited = 0
+        while waited < 3600:
+            time.sleep(3)
+            waited += 3
+            proc = _procs.get("setup")
+            if proc is None or proc.poll() is not None:
+                return
+            if os.path.isfile(PROVISION_FILE):
+                try:
+                    content = open(PROVISION_FILE).read().strip()
+                except OSError:
+                    continue
+                m = re.search(r'(?i)secret_key\s*=\s*"([^"]+)"', content)
+                secret = m.group(1) if m else (content if re.fullmatch(
+                    r"[A-Za-z0-9]{20,}", content) else None)
+                if secret:
+                    fd = os.open(SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                    with os.fdopen(fd, "w") as f:
+                        f.write(secret)
+                    _dlog("agent claimed: secret saved")
+                    _kill()
+                    start()
                     return
-                if os.path.isfile(PROVISION_FILE):
-                    try:
-                        content = open(PROVISION_FILE).read().strip()
-                    except OSError:
-                        continue
-                    m = re.search(r'(?i)secret_key\s*=\s*"([^"]+)"', content)
-                    secret = m.group(1) if m else (content if re.fullmatch(
-                        r"[A-Za-z0-9]{20,}", content) else None)
-                    if secret:
-                        fd = os.open(SECRET_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                        with os.fdopen(fd, "w") as f:
-                            f.write(secret)
-                        _dlog("agent claimed: secret saved")
-                        _kill()
-                        start()
-                        return
-        threading.Thread(target=watch_claim, daemon=True).start()
+    threading.Thread(target=watch_claim, daemon=True).start()
 
 
 def _on_daemon_line(line):
-    if "tunnel" in line.lower() and ("online" in line.lower() or "created" in line.lower()):
+    if AUTH_ERROR_RE.search(line):
+        with P_LOCK:
+            if P.get("auth_failed_handled"):
+                return
+            P["auth_failed_handled"] = True
+        # the saved secret is dead (expired, re-claimed elsewhere, or bad): recover by
+        # dropping it and starting a fresh claim the user can accept
+        _dlog("playit rejected the saved agent secret — clearing it and starting a fresh claim")
+        _kill()
+        clear_secret()
+        start()
+    elif "tunnel" in line.lower() and ("online" in line.lower() or "created" in line.lower()):
         _dlog(line)
 
 
 def supervisor():
-    """Keep the daemon (and an unclaimed setup flow) alive while enabled."""
+    """Keep the daemon (and the claim helper) alive while enabled."""
     while True:
         time.sleep(2)
         with P_LOCK:
             if not P["enabled"]:
                 continue
             daemon = _procs.get("daemon")
-            daemon_alive = daemon is not None and daemon.poll() is None
             setup = _procs.get("setup")
+            daemon_alive = daemon is not None and daemon.poll() is None
             setup_alive = setup is not None and setup.poll() is None
-        if not daemon_alive and not setup_alive:
+            claimed = P["claimed"]
+        now = time.time()
+        if daemon_alive:
             with P_LOCK:
-                P["respawn_delay"] = min(P["respawn_delay"] * 2, 60)
+                P["last_alive"] = now
+        if not daemon_alive:
+            with P_LOCK:
+                quiet_for = now - P.get("last_alive", 0.0)
                 delay = P["respawn_delay"]
-            _dlog("daemon not running; restarting in %d s" % delay)
-            time.sleep(delay)
-            start()
-        elif daemon_alive and setup_alive:
+            if quiet_for >= delay:
+                with P_LOCK:
+                    P["respawn_delay"] = min(delay * 2, 60)
+                _dlog("daemon not running; restarting the tunnel")
+                start()
+        elif not claimed and not setup_alive:
+            # the claim helper died (e.g. it raced the daemon's socket): bring it back,
+            # the daemon itself is fine
             with P_LOCK:
-                P["respawn_delay"] = 5
+                if now - P.get("setup_retry", 0.0) < 10:
+                    continue
+                P["setup_retry"] = now
+            _dlog("claim helper is not running; starting it again")
+            start_setup()
 
 
 def boot(playit_enabled):

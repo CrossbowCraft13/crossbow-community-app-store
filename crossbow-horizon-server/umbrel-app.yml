@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: gaming
 name: Horizon Minecraft Server
-version: 2026.12.13
+version: 2026.12.14
 tagline: Host a Minecraft server without Java — Horizon, rewritten in Rust
 description: >-
   Run a Minecraft: Java Edition 26.3 dedicated server powered by Horizon — Minecraft rewritten
@@ -24,6 +24,8 @@ description: >-
   playit address. By default the whitelist is on and every player signs in with their
   Minecraft account.
 releaseNotes: >-
+  Fixed playit recovery: a rejected agent secret now clears itself and hands you a fresh
+  claim link instead of failing in a loop; "New claim link" is also much faster.
   Built-in playit.gg tunnel support: enable it in the new Tunnel tab and players can join
   without any port forwarding.
 developer: Horizon contributors (playhorizon.dev)
