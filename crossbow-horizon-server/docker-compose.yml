@@ -9,7 +9,8 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/crossbowcraft13/horizon-server:2026.12.06
+    # Digest pin: refresh after each image build (see README "Updating the app").
+    image: ghcr.io/crossbowcraft13/horizon-server:2026.12.06@sha256:7e6a61a2e61a957216ac781919c6a389db87e5b58808ebe66722ad57f297e3bb
     user: "1000:1000"
     init: true
     restart: on-failure

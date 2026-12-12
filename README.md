@@ -37,11 +37,15 @@ survive container restarts.
 
 ## Updating the app
 
-The image is built automatically by GitHub Actions from `image/`. To track a newer Horizon
-nightly, set the tag in `image/HORIZON_VERSION` (e.g. `nightly-2026-12-06-11cd443`), bump
-`version` in `crossbow-horizon-server/umbrel-app.yml`, commit, and push — then update the app
-in umbrelOS. Alternatively leave `HORIZON_VERSION` at `nightly` and rebuild to pick up the
-latest signed release.
+The image is built automatically by GitHub Actions from `image/`. To ship a newer Horizon
+release:
+
+1. Set the tag in `image/HORIZON_VERSION` (`nightly`, or e.g. `nightly-2026-12-06-11cd443`) and
+   bump `version` in `crossbow-horizon-server/umbrel-app.yml`; commit and push.
+2. When the workflow finishes, refresh the digest pin in
+   `crossbow-horizon-server/docker-compose.yml`:
+   `docker buildx imagetools inspect ghcr.io/crossbowcraft13/horizon-server:<version>` and copy
+   the index digest into the `image:` line. Commit and push — then update the app in umbrelOS.
 
 ## Repository layout
 
