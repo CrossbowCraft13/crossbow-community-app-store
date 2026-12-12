@@ -32,4 +32,5 @@ services:
     # Only the game protocol is published raw; the dashboard goes through app_proxy (Umbrel login
     # in front of it).
     ports:
-      - "25565:25565/tcp"
+      # Parallel servers each use their own port: publish a small range (11 servers).
+      - "25565-25575:25565-25575/tcp"

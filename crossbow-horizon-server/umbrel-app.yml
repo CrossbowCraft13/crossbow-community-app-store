@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: gaming
 name: Horizon Minecraft Server
-version: 2026.12.15
+version: 2026.12.16
 tagline: Host a Minecraft server without Java — Horizon, rewritten in Rust
 description: >-
   Run a Minecraft: Java Edition 26.3 dedicated server powered by Horizon — Minecraft rewritten
@@ -24,11 +24,9 @@ description: >-
   playit address. By default the whitelist is on and every player signs in with their
   Minecraft account.
 releaseNotes: >-
-  MOTD colors: paste straight from motd.gg - &-codes, section-sign codes and escaped
-  forms all work, with a live preview in Settings. New gameplay quick toggles (keep
-  inventory, PvP, mob spawning, phantoms, fall damage and more) and a memory-usage
-  mode. And you can now create multiple servers and switch between them - they share
-  the downloaded game files, and your existing server is kept as "main".
+  Servers now run in parallel, each on its own port, with per-server start/stop on the
+  overview and RAM/TPS shown for every running server. Memory mode defaults to Auto (the
+  engine takes what it needs); Low mode is still there for idling lighter.
 
 developer: Horizon contributors (playhorizon.dev)
 website: https://playhorizon.dev

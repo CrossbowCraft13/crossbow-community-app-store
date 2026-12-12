@@ -315,9 +315,10 @@ function renderSetup() {
 
 // ---------------------------------------------------------------- main app view
 function serverPicker() {
+  const list = state.servers || [];
   const sel = el("select", {id:"server-select", onchange: e => switchServer(e.target.value)});
-  (state.servers_list || []).forEach(s => {
-    const o = el("option", {value: s.name}, s.name + (s.running ? " ▶" : "") + (s.active ? " (active)" : ""));
+  list.forEach(s => {
+    const o = el("option", {value: s.name}, s.name + (s.running ? " ▶" : ""));
     if (s.active) o.selected = true;
     sel.append(o);
   });
@@ -328,32 +329,37 @@ function serverPicker() {
 }
 
 async function refreshServers() {
-  try { state.servers_list = (await api("/api/dash/servers")).servers; } catch { state.servers_list = []; }
   const bar = $("#server-bar");
   if (bar) bar.replaceChildren(serverPicker());
 }
 
+// select which server the tabs look at — servers keep running on their own ports
 async function switchServer(name) {
-  if (state.switching) { toast("Already switching — one moment"); return; }
-  if (state.api_up && !confirm("Stop the current server and switch to “" + name + "”? The world is saved first.")) { refreshServers(); return; }
   try {
     await api("/api/dash/servers/switch", {method:"POST", body: JSON.stringify({name})});
-    toast("Switching to " + name + "…");
+    state.active = name;
     configCache = null;
-    for (let i = 0; i < 90; i++) {
-      await new Promise(r => setTimeout(r, 2000));
-      state = await api("/api/dash/state");
-      if (!state.switching) break;
-    }
+    state = await api("/api/dash/state");
     renderApp();
-  } catch (e) { toast(e.message); refreshServers(); }
+  } catch (e) { toast(e.message); }
+}
+
+// start/stop/restart one server (others keep running)
+async function serverCtl(action, name) {
+  try {
+    await api("/api/dash/" + action, {method: "POST", body: JSON.stringify({name})});
+    if (action === "stop") { if (name === state.active) configCache = null; }
+    toast("‘" + name + "’: " + action + (action === "stop" ? " — the world is saved first" : ""));
+  } catch (e) { toast(e.message); }
 }
 
 function showCreateServer() {
   const name = el("input", {placeholder:"short-name (a-z, 0-9, dashes)"});
   const world = el("input", {value:"world"});
   const seed = el("input", {placeholder:"optional"});
-  const port = el("input", {type:"number", value:"25565"});
+  const used = (state.servers || []).map(s => s.port).filter(Boolean);
+  let defPort = 25565; while (used.includes(defPort)) defPort++;
+  const port = el("input", {type:"number", value:String(defPort)});
   const eula = el("input", {type:"checkbox", style:"width:auto"});
   const wl = el("input", {type:"checkbox", style:"width:auto"}); wl.checked = true;
   const player = el("input", {placeholder:"your Minecraft name"});
@@ -378,8 +384,8 @@ function showCreateServer() {
   const overlay = el("div", {style:"position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:flex; align-items:center; justify-content:center"},
     el("div", {class:"card", style:"max-width:460px; width:92%; max-height:90vh; overflow:auto"},
       el("h2", {}, "New server"),
-      el("p", {class:"muted"}, "One server runs at a time; all share the game files (already downloaded). ",
-        "Players join at the same address and port as the current server."),
+      el("p", {class:"muted"}, "Servers run in parallel, each on its own port; all share the game files (already downloaded). ",
+        "Players join at your Umbrel’s address with this server’s port."),
       el("label", {}, "Server name"), name,
       el("label", {}, "World name"), world,
       el("label", {}, "Seed"), seed,
@@ -402,12 +408,13 @@ async function deleteServer() {
   const sel = $("#server-select");
   const name = sel ? sel.value : "";
   if (!name) return;
-  if (name === state.active) { toast("Switch to another server first, then delete this one"); return; }
-  if (!confirm("Delete server “" + name + "” with its world and backups? This cannot be undone.")) return;
+  if (!confirm("Delete server “" + name + "” with its world and backups? This cannot be undone. Stop it first if it's running.")) return;
   try {
     await api("/api/dash/servers/delete", {method:"POST", body: JSON.stringify({name})});
     toast("Deleted " + name);
-    await refreshServers();
+    state = await api("/api/dash/state");
+    configCache = null;
+    renderApp();
   } catch (e) { toast(e.message); }
 }
 
@@ -469,7 +476,11 @@ let charts = {};
 function buildOverview(node) {
   node.replaceChildren(
     el("div", {class:"card", style:"margin-bottom:14px"},
-      el("h2", {}, "How players join"),
+      el("h2", {}, "Servers"),
+      el("div", {id:"servers-card", class:"muted"}, "…"),
+      el("p", {class:"muted"}, "Any number can run at once, each on its own port; the tabs below follow the selected server.")),
+    el("div", {class:"card", style:"margin-bottom:14px"},
+      el("h2", {}, "How players join (selected server)"),
       el("div", {id:"join-info", class:"muted"}, "…")),
     el("div", {class:"grid2", id:"charts"},
       ...["TPS", "MSPT (ms)", "RAM", "CPU %"].map((t, i) => {
@@ -525,21 +536,24 @@ async function refreshLoop() {
   if (!state.initialized) { renderSetup(); return; }
   const st = state.status || {};
   const sample = st.sample || {};
+  const row = (state.servers || []).find(s => s.name === state.active) || {};
   const running = state.api_up;
-  const phase = running ? (st.phase || "running") : (state.supervisor_alive ? "starting" : "stopped");
+  const starting = !running && row.desired === "running";
+  const phase = running ? (st.phase || "running") : (starting ? "starting" : "stopped");
 
   const badge = $("#phase-badge");
   if (badge) {
-    const cls = running ? "b-run" : (state.supervisor_alive ? "b-wait" : "b-stop");
+    const cls = running ? "b-run" : (starting ? "b-wait" : "b-stop");
     badge.className = "badge " + cls;
     badge.replaceChildren(el("span", {class:"dot"}), phase);
   }
   const setBtn = (id, dis) => { const b = $(id); if (b) b.disabled = dis; };
-  setBtn("#btn-start", running || state.supervisor_alive);
-  setBtn("#btn-stop", !state.supervisor_alive);
+  setBtn("#btn-start", running || starting);
+  setBtn("#btn-stop", !running && !starting);
   setBtn("#btn-restart", !running);
   setBtn("#btn-update", !running);
   setBtn("#btn-panel", !running);
+  renderServersCard();
 
   // stats
   const sp = sampleOf(st);
@@ -600,12 +614,29 @@ async function refreshLoop() {
 }
 function statCard(v, k) { return el("div", {class:"stat"}, el("div", {class:"v"}, v), el("div", {class:"k"}, k)); }
 
-async function control(action) {
-  try {
-    await api("/api/dash/" + action, {method: "POST", body: "{}"});
-    if (action === "stop") { configCache = null; }
-    toast(action[0].toUpperCase() + action.slice(1) + (action === "stop" ? " — the world is saved first" : " sent"));
-  } catch (e) { toast(e.message); }
+async function control(action) { return serverCtl(action, state.active); }
+
+function renderServersCard() {
+  const node = $("#servers-card");
+  if (!node) return;
+  const rows = state.servers || [];
+  if (!rows.length) { node.replaceChildren("None yet — create one with “+ New server”."); return; }
+  node.replaceChildren(...rows.map(s => {
+    const bits = [];
+    if (s.running && s.sample) {
+      if (s.sample.players != null) bits.push(s.sample.players + " online");
+      if (s.sample.ram != null) bits.push(fmtBytes(s.sample.ram) + " RAM");
+      if (s.sample.tps != null) bits.push(s.sample.tps.toFixed(1) + " TPS");
+    }
+    return el("div", {style:"display:flex; gap:8px; align-items:center; padding:7px 0; flex-wrap:wrap"},
+      el("b", {}, s.name + (s.active ? "  ●" : "")),
+      el("span", {class:"muted"}, s.running ? ("running · port " + s.port + (bits.length ? " · " + bits.join(" · ") : ""))
+        : s.desired === "running" ? "starting… (port " + s.port + ")" : "stopped · port " + (s.port ?? "?")),
+      el("span", {style:"flex:1"}),
+      el("button", {class:"small", onclick: () => switchServer(s.name), disabled: s.active}, s.active ? "Selected" : "Select"),
+      el("button", {class:"small primary", onclick: () => serverCtl("start", s.name), disabled: s.running}, "Start"),
+      el("button", {class:"small danger", onclick: () => serverCtl("stop", s.name), disabled: !s.running}, "Stop"));
+  }));
 }
 async function doUpdate() {
   if (!confirm("Download the newest Horizon release and restart the server on it? The world is backed up first.")) return;
@@ -722,9 +753,9 @@ function buildTunnel(node) {
       el("div", {id:"tunnel-body"}),
       el("div", {style:"margin-top:12px"},
         el("div", {class:"console", id:"tunnel-log", style:"height:180px"}, "")),
-      el("p", {class:"muted", style:"margin-top:10px"}, "The playit agent runs inside this app; the tunnel points at 127.0.0.1:25565.", el("br"),
-        "After claiming, add a ", el("b", {}, "Minecraft Java"), " tunnel at ",
-        el("a", {href:"https://playit.gg/", target:"_blank"}, "playit.gg"), " (the claim page offers to).")));
+      el("p", {class:"muted", style:"margin-top:10px"}, "The playit agent runs inside this app. After claiming, add a ", el("b", {}, "Minecraft Java"), " tunnel at ",
+        el("a", {href:"https://playit.gg/", target:"_blank"}, "playit.gg"), " and set its local target to the port of the server you want it to reach (e.g. 127.0.0.1:25565).", el("br"),
+        "One tunnel reaches whichever server listens on that port; run several tunnels for several servers.")));
 }
 function renderTunnel() {
   if (tunnelRefreshTimer) { clearTimeout(tunnelRefreshTimer); tunnelRefreshTimer = null; }
@@ -922,13 +953,13 @@ function buildMemoryCard() {
     el("p", {class:"muted"}, "Horizon's engine is a single native program — it has no Java heap to size; it uses what it needs",
       " (about 0.3 GB idle, roughly 1 GB with 20 players). What you can choose is its memory mode:"),
     el("div", {style:"display:flex; gap:8px; margin-top:10px"},
-      el("button", {"data-mm":"normal", class: mode === "normal" ? "primary" : "", onclick: async e => {
-          try { const r = await api("/api/dash/memory", {method:"POST", body: JSON.stringify({mode:"normal"})}); state.memory_mode = "normal"; pick("normal"); toast(r.note || "saved"); } catch (e2) { toast(e2.message); }
-        }}, "Normal (default)"),
+      el("button", {"data-mm":"auto", class: mode !== "low" ? "primary" : "", onclick: async e => {
+          try { const r = await api("/api/dash/memory", {method:"POST", body: JSON.stringify({mode:"auto"})}); state.memory_mode = "auto"; pick("auto"); toast(r.note || "saved"); } catch (e2) { toast(e2.message); }
+        }}, "Auto (recommended)"),
       el("button", {"data-mm":"low", class: mode === "low" ? "primary" : "", onclick: async e => {
           try { const r = await api("/api/dash/memory", {method:"POST", body: JSON.stringify({mode:"low"})}); state.memory_mode = "low"; pick("low"); toast(r.note || "saved"); } catch (e2) { toast(e2.message); }
         }}, "Low memory (−20 %, slightly slower)")),
-    el("p", {class:"muted", style:"margin-top:8px"}, "Low mode turns off transparent huge pages (saves ~200 MB with 20 players). Applies at the next restart."));
+    el("p", {class:"muted", style:"margin-top:8px"}, "Auto: the engine takes what it needs (~0.3 GB idle, ~1 GB with 20 players) — no cap to configure. Low mode turns off transparent huge pages and idles lighter. Applies at the next restart."));
   return card;
 }
 
