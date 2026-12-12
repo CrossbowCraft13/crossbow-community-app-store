@@ -37,6 +37,14 @@ a console, the player list with kick/ban/op/whitelist actions, backups with one-
 updater (`Update` button) downloads new signed releases into persistent storage, so updates
 survive container restarts.
 
+## Multiple servers
+
+The dashboard can host several servers: **+ New server** in the header creates one (its own
+world, settings, whitelist and backups — the game files are downloaded once and shared).
+One server runs at a time; switching saves the running world and starts the other on the
+same address and port, so players just reconnect. Your pre-existing server is kept as
+"main".
+
 ## playit.gg tunnel (no port forwarding)
 
 If players can't reach your network, open the **Tunnel** tab and enable playit.gg: open the

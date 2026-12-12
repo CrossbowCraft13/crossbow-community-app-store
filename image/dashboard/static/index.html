@@ -314,11 +314,109 @@ function renderSetup() {
 }
 
 // ---------------------------------------------------------------- main app view
+function serverPicker() {
+  const sel = el("select", {id:"server-select", onchange: e => switchServer(e.target.value)});
+  (state.servers_list || []).forEach(s => {
+    const o = el("option", {value: s.name}, s.name + (s.running ? " ▶" : "") + (s.active ? " (active)" : ""));
+    if (s.active) o.selected = true;
+    sel.append(o);
+  });
+  return el("div", {class:"row", style:"align-items:center; gap:6px"},
+    sel,
+    el("button", {onclick: showCreateServer}, "+ New server"),
+    el("button", {class:"danger", onclick: deleteServer}, "Delete"));
+}
+
+async function refreshServers() {
+  try { state.servers_list = (await api("/api/dash/servers")).servers; } catch { state.servers_list = []; }
+  const bar = $("#server-bar");
+  if (bar) bar.replaceChildren(serverPicker());
+}
+
+async function switchServer(name) {
+  if (state.switching) { toast("Already switching — one moment"); return; }
+  if (state.api_up && !confirm("Stop the current server and switch to “" + name + "”? The world is saved first.")) { refreshServers(); return; }
+  try {
+    await api("/api/dash/servers/switch", {method:"POST", body: JSON.stringify({name})});
+    toast("Switching to " + name + "…");
+    configCache = null;
+    for (let i = 0; i < 90; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      state = await api("/api/dash/state");
+      if (!state.switching) break;
+    }
+    renderApp();
+  } catch (e) { toast(e.message); refreshServers(); }
+}
+
+function showCreateServer() {
+  const name = el("input", {placeholder:"short-name (a-z, 0-9, dashes)"});
+  const world = el("input", {value:"world"});
+  const seed = el("input", {placeholder:"optional"});
+  const port = el("input", {type:"number", value:"25565"});
+  const eula = el("input", {type:"checkbox", style:"width:auto"});
+  const wl = el("input", {type:"checkbox", style:"width:auto"}); wl.checked = true;
+  const player = el("input", {placeholder:"your Minecraft name"});
+  const op = el("input", {placeholder:"Minecraft name of the operator"});
+  const offline = el("input", {type:"checkbox", style:"width:auto"});
+  const err = el("p", {class:"muted", style:"color:#ff8888"});
+  const submit = el("button", {class:"primary", onclick: async () => {
+    if (!name.value.trim()) { err.textContent = "Give the server a name first"; return; }
+    if (!eula.checked) { err.textContent = "The Minecraft EULA must be accepted"; return; }
+    submit.disabled = true;
+    try {
+      await api("/api/dash/servers/create", {method:"POST", body: JSON.stringify({
+        name: name.value, eula: eula.checked, world: world.value, seed: seed.value,
+        port: Number(port.value) || 25565, whitelist: wl.checked,
+        players: player.value.trim() ? [player.value.trim()] : [],
+        op: op.value, offline: offline.checked})});
+      overlay.remove();
+      toast("Server “" + name.value + "” created — switch to it to play");
+      await refreshServers();
+    } catch (e2) { err.textContent = e2.message; submit.disabled = false; }
+  }}, "Create server");
+  const overlay = el("div", {style:"position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:flex; align-items:center; justify-content:center"},
+    el("div", {class:"card", style:"max-width:460px; width:92%; max-height:90vh; overflow:auto"},
+      el("h2", {}, "New server"),
+      el("p", {class:"muted"}, "One server runs at a time; all share the game files (already downloaded). ",
+        "Players join at the same address and port as the current server."),
+      el("label", {}, "Server name"), name,
+      el("label", {}, "World name"), world,
+      el("label", {}, "Seed"), seed,
+      el("label", {}, "Port"), port,
+      el("div", {style:"display:flex; gap:8px; align-items:center; margin-top:8px"}, eula,
+        el("span", {class:"muted"}, "I accept the Minecraft EULA (aka.ms/MinecraftEULA)")),
+      el("label", {}, "Whitelist (recommended)"),
+      el("div", {style:"display:flex; gap:8px; align-items:center"}, wl, el("span", {class:"muted"}, "Only listed players may join")),
+      el("label", {}, "First player (whitelisted)"), player,
+      el("label", {}, "First operator (OP)"), op,
+      el("label", {}, "Offline mode (no account check — LAN/VPN only!)"),
+      el("div", {style:"display:flex; gap:8px; align-items:center"}, offline, el("span", {class:"muted"}, "Anyone who reaches the server joins under any name")),
+      err,
+      el("div", {style:"margin-top:14px; display:flex; gap:8px"}, submit,
+        el("button", {onclick: () => overlay.remove()}, "Cancel"))));
+  document.body.append(overlay);
+}
+
+async function deleteServer() {
+  const sel = $("#server-select");
+  const name = sel ? sel.value : "";
+  if (!name) return;
+  if (name === state.active) { toast("Switch to another server first, then delete this one"); return; }
+  if (!confirm("Delete server “" + name + "” with its world and backups? This cannot be undone.")) return;
+  try {
+    await api("/api/dash/servers/delete", {method:"POST", body: JSON.stringify({name})});
+    toast("Deleted " + name);
+    await refreshServers();
+  } catch (e) { toast(e.message); }
+}
+
 function renderApp() {
   app.replaceChildren();
   const header = el("div", {class:"row", style:"align-items:center; justify-content:space-between"},
     el("h1", {}, "⛏️ Horizon Server", el("span", {class:"muted", style:"font-size:12px; font-weight:400"}, state.release || "")),
     el("div", {class:"row", style:"align-items:center"},
+      el("span", {id:"server-bar"}),
       el("span", {id:"phase-badge"}),
       el("button", {id:"btn-panel", onclick: openPanel}, "Native panel"),
       el("button", {id:"btn-update", onclick: doUpdate}, "Update"),
@@ -352,6 +450,7 @@ function renderApp() {
   app.append(header, stats, tabs);
   buildOverview(views.overview.node);
   buildConsole(views.console.node);
+  refreshServers();
   // banner shown on every tab while the game files are missing
   const banner = el("div", {id:"prepare-banner", class:"card hidden", style:"margin-bottom:14px; border-color:#5a4620"});
   app.append(banner);
@@ -719,7 +818,6 @@ async function deleteBackup(name) {
 
 // ---- settings
 const EDITABLE = [
-  ["server", "motd", "Message of the day"],
   ["server", "max_players", "Max players"],
   ["server", "online_mode", "Online mode (account check)", "bool"],
   ["server", "whitelist", "Whitelist", "bool"],
@@ -729,41 +827,167 @@ const EDITABLE = [
   ["server", "view_distance", "View distance"],
   ["server", "simulation_distance", "Simulation distance"],
 ];
+
+const RULE_LABELS = {
+  keep_inventory: "Keep inventory after death",
+  advance_time: "Day/night cycle",
+  spawn_mobs: "Hostile mobs spawn",
+  spawn_phantoms: "Phantoms spawn",
+  spawn_patrols: "Pillager patrols spawn",
+  spawn_wandering_traders: "Wandering trader spawns",
+  mob_griefing: "Mob griefing (creepers, endermen…)",
+  show_advancement_messages: "Announce advancements in chat",
+  immediate_respawn: "Respawn instantly (no death screen)",
+  fall_damage: "Fall damage",
+  drowning_damage: "Drowning damage",
+  pvp: "PvP (players can hurt each other)",
+  block_drops: "Broken blocks drop items",
+  tnt_explodes: "TNT explodes",
+};
+
+const MC_COLORS = {"0":"#000000","1":"#0000aa","2":"#00aa00","3":"#00aaaa","4":"#aa0000","5":"#aa00aa","6":"#ffaa00","7":"#aaaaaa","8":"#555555","9":"#5555ff","a":"#55ff55","b":"#55ffff","c":"#ff5555","d":"#ff55ff","e":"#ffff55","f":"#ffffff"};
+const MC_FORMATS = {l: "font-weight:bold", o: "font-style:italic", n: "text-decoration:underline", m: "text-decoration:line-through"};
+
+// normalize pasted generator output: \u00a7 escapes and & codes become § codes
+function normalizeMotd(s) {
+  return s.replace(/\\u00a7/gi, "§").replace(/&([0-9a-fk-orxA-FK-ORX#])/g, "§$1");
+}
+
+function renderMotdPreview(text) {
+  const wrap = el("div", {style:"background:#000; padding:10px 12px; border-radius:8px; font-family:monospace; font-size:14px; line-height:1.5; min-height:20px; margin-top:6px"});
+  let color = "#aaaaaa", formats = [];
+  let line = el("div");
+  const s = normalizeMotd(text || "");
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "§" && i + 1 < s.length) {
+      const c = s[i+1].toLowerCase(); i++;
+      if (MC_COLORS[c]) { color = MC_COLORS[c]; formats = []; }
+      else if (c === "r") { color = "#aaaaaa"; formats = []; }
+      else if (MC_FORMATS[c]) formats.push(MC_FORMATS[c]);
+      continue;
+    }
+    if (s[i] === "\n") { wrap.append(line); wrap.append(el("br")); line = el("div"); continue; }
+    line.append(el("span", {style: "color:" + color + ";" + formats.join("")}, s[i]));
+  }
+  wrap.append(line);
+  return wrap;
+}
+
 async function renderSettings() {
   const body = $("#settings-body");
   if (!body) return;
   try {
     const c = await api("/api/v1/config");
     configCache = c.config;
-    const inputs = {};
-    const form = el("div");
-    for (const [sec, key, label, kind] of EDITABLE) {
-      let val = (c.config?.[sec] || {})[key];
-      if (kind === "bool") {
-        const cb = el("input", {type:"checkbox", style:"width:auto"});
-        cb.checked = val === true || val === "true";
-        inputs[sec + "." + key] = {kind, input: cb};
-        form.append(el("label", {}, label), el("div", {style:"display:flex;gap:8px;align-items:center"}, cb));
-      } else {
-        const inp = el("input", {value: val == null ? "" : String(val)});
-        inputs[sec + "." + key] = {kind, input: inp};
-        form.append(el("label", {}, label), inp);
-      }
+  } catch (e) {
+    configCache = null;
+  }
+  body.replaceChildren(buildTogglesCard(), buildMemoryCard(), buildMotdCard(), buildOtherSettingsCard());
+}
+
+function buildTogglesCard() {
+  const saved = state.toggles || {};
+  const rules = state.rules || {};
+  const grid = el("div", {style:"display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:8px; margin-top:10px"});
+  for (const [rule, def] of Object.entries(rules)) {
+    const on = rule in saved ? saved[rule] : def;
+    const chip = el("button", {class: on ? "primary" : "", style:"justify-content:space-between; display:flex",
+      onclick: async () => {
+        const next = !(rule in saved ? saved[rule] : def);
+        try {
+          const r = await api("/api/dash/toggles", {method:"POST", body: JSON.stringify({rule, value: next})});
+          state.toggles = state.toggles || {}; state.toggles[rule] = next;
+          toast(r.note || ("gamerule " + rule + " " + (next ? "on" : "off")));
+          renderSettings();
+        } catch (e) { toast(e.message); }
+      }},
+      el("span", {}, RULE_LABELS[rule] || rule),
+      el("b", {}, on ? "ON" : "OFF"));
+    grid.append(chip);
+  }
+  return el("div", {class:"card", style:"margin-bottom:14px"},
+    el("h2", {}, "Gameplay toggles"),
+    el("p", {class:"muted"}, "Vanilla gamerules, applied at once on a running server and after every restart."),
+    grid);
+}
+
+function buildMemoryCard() {
+  const mode = state.memory_mode || "normal";
+  const pick = m => {
+    const btns = card.querySelectorAll("button[data-mm]");
+    btns.forEach(b => b.classList.toggle("primary", b.dataset.mm === m));
+  };
+  const card = el("div", {class:"card", style:"margin-bottom:14px"},
+    el("h2", {}, "Memory usage"),
+    el("p", {class:"muted"}, "Horizon's engine is a single native program — it has no Java heap to size; it uses what it needs",
+      " (about 0.3 GB idle, roughly 1 GB with 20 players). What you can choose is its memory mode:"),
+    el("div", {style:"display:flex; gap:8px; margin-top:10px"},
+      el("button", {"data-mm":"normal", class: mode === "normal" ? "primary" : "", onclick: async e => {
+          try { const r = await api("/api/dash/memory", {method:"POST", body: JSON.stringify({mode:"normal"})}); state.memory_mode = "normal"; pick("normal"); toast(r.note || "saved"); } catch (e2) { toast(e2.message); }
+        }}, "Normal (default)"),
+      el("button", {"data-mm":"low", class: mode === "low" ? "primary" : "", onclick: async e => {
+          try { const r = await api("/api/dash/memory", {method:"POST", body: JSON.stringify({mode:"low"})}); state.memory_mode = "low"; pick("low"); toast(r.note || "saved"); } catch (e2) { toast(e2.message); }
+        }}, "Low memory (−20 %, slightly slower)")),
+    el("p", {class:"muted", style:"margin-top:8px"}, "Low mode turns off transparent huge pages (saves ~200 MB with 20 players). Applies at the next restart."));
+  return card;
+}
+
+function buildMotdCard() {
+  const motd = (configCache && configCache.server && configCache.server.motd) || "A Minecraft Server";
+  const ta = el("textarea", {rows:"2", style:"width:100%; font-family:monospace"});
+  ta.value = motd;
+  const preview = renderMotdPreview(motd);
+  ta.addEventListener("input", () => preview.replaceChildren(...renderMotdPreview(ta.value).childNodes));
+  const save = el("button", {class:"primary", onclick: async () => {
+    try {
+      await api("/api/v1/config", {method:"PATCH", body: JSON.stringify({changes: {"server.motd": ta.value}})});
+      toast("MOTD saved — shows on the next start (or restart the server now)");
+    } catch (e) { toast(e.message); }
+  }}, "Save MOTD");
+  return el("div", {class:"card", style:"margin-bottom:14px"},
+    el("h2", {}, "Message of the day (MOTD)"),
+    el("p", {class:"muted"}, "Paste straight from motd.gg or any MOTD generator — every code style works: ",
+      el("code", {}, "&a"), " ampersand codes, ", el("code", {}, "§a"), " section codes, and the ",
+      el("code", {}, "\\u00a7"), " escaped form. Colors: ", el("b", {style:"color:#55ff55"}, "&a green"), ", ",
+      el("b", {style:"font-weight:bold"}, "&l bold"), ", ", el("b", {style:"color:#ff5555"}, "&c red"), " — see the preview below."),
+    ta, preview, el("div", {style:"margin-top:10px"}, save));
+}
+
+function buildOtherSettingsCard() {
+  const body = el("div");
+  if (!configCache) {
+    body.append("The server is not running — the rest of the settings can be changed once it starts (or edit server.toml via the console)." );
+    return el("div", {class:"card"}, el("h2", {}, "Other settings"), body);
+  }
+  const inputs = {};
+  const form = el("div");
+  for (const [sec, key, label, kind] of EDITABLE) {
+    let val = (configCache[sec] || {})[key];
+    if (kind === "bool") {
+      const cb = el("input", {type:"checkbox", style:"width:auto"});
+      cb.checked = val === true || val === "true";
+      inputs[sec + "." + key] = {kind, input: cb};
+      form.append(el("label", {}, label), el("div", {style:"display:flex;gap:8px;align-items:center"}, cb));
+    } else {
+      const inp = el("input", {value: val == null ? "" : String(val)});
+      inputs[sec + "." + key] = {kind, input: inp};
+      form.append(el("label", {}, label), inp);
     }
-    const save = el("button", {class:"primary", onclick: async () => {
-      const changes = {};
-      for (const [k, v] of Object.entries(inputs)) {
-        if (v.kind === "bool") changes[k] = v.input.checked;
-        else if (v.input.value !== "") changes[k] = v.input.value;
-      }
-      try {
-        const r = await api("/api/v1/config", {method:"PATCH", body: JSON.stringify({changes})});
-        toast("Saved. Applied now: " + JSON.stringify(r.applied || []) + (r.restart?.length ? " · needs restart: " + r.restart.join(", ") : ""));
-      } catch (e) { toast(e.message); }
-    }}, "Save");
-    body.replaceChildren(form, el("div", {style:"margin-top:14px"}, save),
-      el("p", {class:"muted"}, "Some changes apply at once; the rest at the next restart (the save tells you which)."));
-  } catch (e) { body.replaceChildren("The server is not running — settings come from server.toml once it starts."); }
+  }
+  const save = el("button", {class:"primary", onclick: async () => {
+    const changes = {};
+    for (const [k, v] of Object.entries(inputs)) {
+      if (v.kind === "bool") changes[k] = v.input.checked;
+      else if (v.input.value !== "") changes[k] = v.input.value;
+    }
+    try {
+      const r = await api("/api/v1/config", {method:"PATCH", body: JSON.stringify({changes})});
+      toast("Saved. Applied now: " + JSON.stringify(r.applied || []) + (r.restart?.length ? " · needs restart: " + r.restart.join(", ") : ""));
+    } catch (e) { toast(e.message); }
+  }}, "Save");
+  body.append(form, el("div", {style:"margin-top:14px"}, save),
+    el("p", {class:"muted"}, "Some changes apply at once; the rest at the next restart (the save tells you which)."));
+  return el("div", {class:"card"}, el("h2", {}, "Other settings"), body);
 }
 
 // ---------------------------------------------------------------- boot

@@ -37,7 +37,9 @@ import playit
 
 HORIZON_HOME = os.environ.get("HORIZON_HOME", "/horizon")
 SEED_DIR = os.environ.get("HORIZON_SEED_DIR", "/seed")
-SERVER_DIR = os.environ.get("HORIZON_SERVER_DIR", "/data/server")
+DATA_DIR = os.environ.get("HORIZON_DATA_DIR", "/data")
+SERVERS_BASE = os.environ.get("HORIZON_SERVERS_DIR", os.path.join(DATA_DIR, "servers"))
+SERVER_DIR = os.environ.get("HORIZON_SERVER_DIR", os.path.join(DATA_DIR, "server"))  # pre-multi-server layout
 INBOX_DIR = os.environ.get("HORIZON_INBOX_DIR", "/data/inbox")
 MC_DIR = os.environ.get("HORIZON_MC_DIR", os.path.join(HORIZON_HOME, "minecraft"))
 MC_VERSION = os.environ.get("HORIZON_MC_VERSION", "26.3")
@@ -61,34 +63,136 @@ STATE = {
 }
 STATE_LOCK = threading.Lock()
 
-DASH_STATE_PATH = os.path.join(SERVER_DIR, ".dashboard.json")
+# ---- multi-server state
+#
+# Each server lives in its own folder (SERVERS_BASE/<name>) with its own server.toml,
+# world and backups. One server runs at a time ("the active server") — they all listen on
+# the same port by default, so the tunnel and the join address keep working across switches.
+# Global dashboard state (which server is active, each server's start/stop choice and
+# gameplay toggles, the tunnel choice) lives in SERVERS_BASE/.dashboard.json.
+DASH = {
+    "playit_enabled": False,
+    "active": "main",
+    "servers": {},   # name -> {"desired": "running"|"stopped"|None, "toggles": {rule: bool}}
+}
+DASH_STATE_PATH = os.path.join(SERVERS_BASE, ".dashboard.json")
+SERVER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
+
+# vanilla gamerule defaults, for the quick toggles (Horizon 26.3 snake_case names)
+game_rule_defaults = {
+    "keep_inventory": False,
+    "advance_time": True,
+    "spawn_mobs": True,
+    "spawn_phantoms": True,
+    "spawn_patrols": True,
+    "spawn_wandering_traders": True,
+    "mob_griefing": True,
+    "show_advancement_messages": True,
+    "immediate_respawn": False,
+    "fall_damage": True,
+    "drowning_damage": True,
+    "pvp": True,
+    "block_drops": True,
+    "tnt_explodes": True,
+}
 
 
-def load_desired():
-    """The user's last start/stop choice (and tunnel choice) survive container restarts."""
+def server_dir(name=None):
+    return os.path.join(SERVERS_BASE, name or DASH["active"])
+
+
+def active_server():
+    return DASH["active"]
+
+
+def valid_server_name(name):
+    return bool(SERVER_NAME_RE.match(name or ""))
+
+
+def read_dash_state():
     try:
         with open(DASH_STATE_PATH) as f:
             data = json.load(f)
-        want = data.get("desired")
-        if want in ("running", "stopped"):
-            STATE["desired"] = want
-        return bool(data.get("playit_enabled"))
+        if isinstance(data.get("servers"), dict):
+            DASH["servers"] = data["servers"]
+            # drop toggle keys this build doesn't know (older or renamed rules)
+            for st in DASH["servers"].values():
+                if isinstance(st, dict) and isinstance(st.get("toggles"), dict):
+                    st["toggles"] = {k: v for k, v in st["toggles"].items()
+                                     if k in game_rule_defaults}
+        if valid_server_name(data.get("active")):
+            DASH["active"] = data["active"]
+        DASH["playit_enabled"] = bool(data.get("playit_enabled"))
+        return True
     except (OSError, ValueError):
         return False
 
 
-def save_desired(playit_enabled=None):
+def write_dash_state():
     try:
-        data = {}
-        if os.path.isfile(DASH_STATE_PATH):
-            data = json.load(open(DASH_STATE_PATH))
-        data["desired"] = STATE["desired"]
-        if playit_enabled is not None:
-            data["playit_enabled"] = playit_enabled
+        os.makedirs(SERVERS_BASE, exist_ok=True)
         with open(DASH_STATE_PATH, "w") as f:
-            json.dump(data, f)
-    except (OSError, ValueError):
+            json.dump(DASH, f)
+    except OSError:
         pass
+
+
+def server_state(name=None):
+    return DASH["servers"].setdefault(name or DASH["active"], {"desired": None, "toggles": {}})
+
+
+def load_desired():
+    """The user's last start/stop choice (and tunnel choice) survive container restarts."""
+    read_dash_state()
+    want = server_state().get("desired")
+    if want in ("running", "stopped"):
+        STATE["desired"] = want
+    return DASH["playit_enabled"]
+
+
+def save_desired(playit_enabled=None):
+    server_state()["desired"] = STATE["desired"]
+    if playit_enabled is not None:
+        DASH["playit_enabled"] = playit_enabled
+    write_dash_state()
+
+
+def migrate_servers():
+    """Pre-multi-server installs kept one server at /data/server: move it to
+    /data/servers/main and carry its state file over."""
+    read_dash_state()
+    if os.path.isdir(SERVER_DIR) and not os.path.isdir(server_dir(DASH["active"])):
+        dst = server_dir(DASH["active"])
+        os.makedirs(dst, exist_ok=True)
+        try:
+            # /data/server is a bind-mount point: moving the folder itself fails with
+            # EBUSY, so move its contents
+            for entry in os.listdir(SERVER_DIR):
+                shutil.move(os.path.join(SERVER_DIR, entry), os.path.join(dst, entry))
+            log("migrated %s -> %s" % (SERVER_DIR, dst))
+        except OSError as e:
+            log("could not migrate the old server folder:", e)
+            return
+        try:
+            os.rmdir(SERVER_DIR)  # only works when it is not a mount point
+        except OSError:
+            pass
+    if not DASH["servers"]:
+        # the old single-server state file moved along with the folder
+        legacy = os.path.join(server_dir(DASH["active"]), ".dashboard.json")
+        if os.path.isfile(legacy):
+            try:
+                with open(legacy) as f:
+                    data = json.load(f)
+                want = data.get("desired")
+                DASH["servers"].setdefault(DASH["active"], {
+                    "desired": want if want in ("running", "stopped") else None,
+                    "toggles": {}})
+                DASH["playit_enabled"] = DASH["playit_enabled"] or bool(data.get("playit_enabled"))
+                write_dash_state()
+                os.rename(legacy, legacy + ".migrated")
+            except (OSError, ValueError):
+                pass
 
 # ---------------------------------------------------------------- horizon home
 
@@ -131,7 +235,7 @@ def seed_horizon_home():
         with open(shim, "w") as f:
             f.write("#!/bin/sh\nexec '%s/%s' \"$@\"\n" % (current, tool))
         os.chmod(shim, 0o755)
-    os.makedirs(SERVER_DIR, exist_ok=True)
+    os.makedirs(SERVERS_BASE, exist_ok=True)
     os.makedirs(INBOX_DIR, exist_ok=True)
 
 
@@ -150,20 +254,21 @@ def current_release_tag():
 # ------------------------------------------------------------------- process mgmt
 
 
-def server_toml_path():
-    return os.path.join(SERVER_DIR, "server.toml")
+def server_toml_path(name=None):
+    return os.path.join(server_dir(name), "server.toml")
 
 
-def is_initialized():
-    return os.path.isfile(server_toml_path())
+def is_initialized(name=None):
+    return os.path.isfile(server_toml_path(name))
 
 
 def find_prepared_resources():
     """Places a prepared game-files folder (with registries.json) may live."""
     found = []
+    dir_ = server_dir()
     candidates = [
         INBOX_DIR,
-        os.path.join(SERVER_DIR, "resources"),
+        os.path.join(dir_, "resources"),
         os.path.join(horizon_install_dir(), "game-files", "horizon-client"),
     ]
     for base in candidates:
@@ -182,7 +287,7 @@ def find_prepared_resources():
 
 def read_api_endpoint():
     """The running supervisor writes .horizon/api.json: {"address": "127.0.0.1:N", "token": "..."}."""
-    path = os.path.join(SERVER_DIR, ".horizon", "api.json")
+    path = os.path.join(server_dir(), ".horizon", "api.json")
     try:
         with open(path) as f:
             data = json.load(f)
@@ -192,11 +297,12 @@ def read_api_endpoint():
 
 
 def spawn_server():
-    cmd = [horizon_bin(), "--dir", SERVER_DIR, "run"]
+    dir_ = server_dir()
+    cmd = [horizon_bin(), "--dir", dir_, "run"]
     log("starting:", " ".join(cmd))
-    os.makedirs(os.path.join(SERVER_DIR, "logs"), exist_ok=True)
-    out = open(os.path.join(SERVER_DIR, "logs", "console.log"), "ab")
-    proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=SERVER_DIR)
+    os.makedirs(os.path.join(dir_, "logs"), exist_ok=True)
+    out = open(os.path.join(dir_, "logs", "console.log"), "ab")
+    proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=dir_)
     with STATE_LOCK:
         STATE["child"] = proc
     return proc
@@ -216,6 +322,8 @@ def supervisor_loop():
             proc = spawn_server()
             with STATE_LOCK:
                 STATE["respawn_delay"] = 5
+                STATE["spawn_id"] = STATE.get("spawn_id", 0) + 1
+            threading.Thread(target=apply_toggles, args=(STATE["spawn_id"],), daemon=True).start()
         if proc is not None:
             code = proc.poll()
             if code is None:
@@ -238,6 +346,49 @@ def supervisor_loop():
         time.sleep(1)
 
 
+def api_headers(addr):
+    _, token = read_api_endpoint()
+    return {"Authorization": "Bearer %s" % token, "Host": addr,
+            "Content-Type": "application/json"}
+
+
+def send_command(line):
+    """Run a console command on the running server; returns (status, output-lines)."""
+    addr, _ = read_api_endpoint()
+    if not addr:
+        return 503, []
+    host, port = addr.rsplit(":", 1)
+    status, _, data, _ = proxy_request("POST", host, int(port), "/api/v1/command",
+                                       json.dumps({"line": line}).encode(), api_headers(addr))
+    try:
+        out = json.loads(data)
+        return status, (out.get("output") or out.get("lines") or []) if status == 200 else []
+    except ValueError:
+        return status, []
+
+
+def apply_toggles(spawn_id, timeout=420):
+    """Once the server's API is up, push the saved gameplay toggles (gamerules) to it."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        with STATE_LOCK:
+            if STATE.get("spawn_id") != spawn_id:
+                return  # the active server changed or it restarted
+        addr, _ = read_api_endpoint()
+        if addr:
+            host, port = addr.rsplit(":", 1)
+            status, _, _, _ = proxy_request("GET", host, int(port), "/api/v1/status", None, api_headers(addr))
+            if status == 200:
+                with STATE_LOCK:
+                    toggles = dict(server_state().get("toggles") or {})
+                for rule, value in toggles.items():
+                    send_command("gamerule %s %s" % (rule, "true" if value else "false"))
+                if toggles:
+                    log("applied gameplay toggles:", ", ".join(sorted(toggles)))
+                return
+        time.sleep(5)
+
+
 def stop_child():
     with STATE_LOCK:
         proc = STATE["child"]
@@ -254,15 +405,16 @@ def stop_child():
         proc.kill()
 
 
-def run_capture(args, state_key):
+def run_capture(args, state_key, cwd=None):
     """Run a horizon-server command, capturing output for the dashboard."""
+    cwd = cwd or server_dir()
     with STATE_LOCK:
         STATE[state_key] = {"running": True, "returncode": None, "log": []}
     def work():
         lines = []
         try:
             proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, cwd=SERVER_DIR, text=True, errors="replace")
+                                    stdin=subprocess.DEVNULL, cwd=cwd, text=True, errors="replace")
             for line in proc.stdout:
                 lines.append(line.rstrip("\n"))
                 with STATE_LOCK:
@@ -279,7 +431,7 @@ def run_capture(args, state_key):
 
 def run_import(target, delete_after=None):
     """Import a prepared game-files folder, then optionally remove the staging dir."""
-    run_capture([horizon_bin(), "--dir", SERVER_DIR, "import-resources", target], "import")
+    run_capture([horizon_bin(), "--dir", server_dir(), "import-resources", target], "import")
     if delete_after:
         def cleanup():
             while True:
@@ -406,8 +558,10 @@ def maybe_auto_prepare():
     run_prepare(MC_VERSION)
 
 
-def run_init(params):
-    args = [horizon_bin(), "--dir", SERVER_DIR, "init", "--yes"]
+def run_init(params, name=None):
+    dir_ = server_dir(name)
+    os.makedirs(dir_, exist_ok=True)
+    args = [horizon_bin(), "--dir", dir_, "init", "--yes"]
     if params.get("eula"):
         args.append("--eula")
     if params.get("world"):
@@ -436,7 +590,77 @@ def run_init(params):
     if params.get("offline"):
         args.append("--offline")
     log("init:", " ".join(args))
-    run_capture(args, "init")
+    return run_sync(args, dir_)
+
+
+def run_sync(args, cwd):
+    """Run a quick horizon-server command to completion (server init is file work)."""
+    try:
+        proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              stdin=subprocess.DEVNULL, cwd=cwd, text=True, errors="replace", timeout=120)
+        return proc.returncode, proc.stdout.splitlines()[-30:]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return -1, ["dashboard error: %s" % e]
+
+
+# ------------------------------------------------------------------- server.toml helpers
+
+
+def server_port(name=None):
+    try:
+        with open(server_toml_path(name)) as f:
+            m = re.search(r"^\s*port\s*=\s*(\d+)", f.read(), re.M)
+        return int(m.group(1)) if m else 25565
+    except OSError:
+        return None
+
+
+def get_low_memory(name=None):
+    try:
+        with open(server_toml_path(name)) as f:
+            m = re.search(r"^\s*low_memory\s*=\s*(true|false)", f.read(), re.M | re.I)
+        return m.group(1).lower() == "true" if m else False
+    except OSError:
+        return False
+
+
+def set_low_memory(low, name=None):
+    """Flip [engine].low_memory in server.toml (the config API refuses engine.* changes)."""
+    path = server_toml_path(name)
+    with open(path) as f:
+        text = f.read()
+    new = re.sub(r"^(\s*low_memory\s*=\s*)(true|false)(\s*(?:#.*)?)$",
+                 lambda m: m.group(1) + ("true" if low else "false") + m.group(3),
+                 text, count=1, flags=re.M | re.I)
+    if new == text and "low_memory" not in text:
+        # no such line yet: add it under [engine]
+        if re.search(r"^\[engine\]", text, re.M):
+            new = re.sub(r"^(\[engine\]\s*)$", r"\1low_memory = %s\n" % str(low).lower(),
+                         text, count=1, flags=re.M)
+        else:
+            new = text.rstrip("\n") + "\n\n[engine]\nlow_memory = %s\n" % str(low).lower()
+    with open(path, "w") as f:
+        f.write(new)
+
+
+# ------------------------------------------------------------------- motd codes
+
+_MOTD_CODE_CHARS = set("0123456789abcdefklmnorxABCDEFKLMNORX#")
+
+
+def normalize_motd(text):
+    """Accept MOTDs copied from generators like motd.gg: literal § codes, the escaped
+    \u00a7 form server.properties uses, and &-codes (&a, &l, …). All become § codes."""
+    if not isinstance(text, str):
+        return text
+    text = re.sub(r"\\u00a7", "§", text, flags=re.I)
+    out = []
+    for i, ch in enumerate(text):
+        if ch == "&" and i + 1 < len(text) and text[i + 1] in _MOTD_CODE_CHARS:
+            out.append("§")  # only the & becomes §; the code letter stays (&a -> §a)
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 # ------------------------------------------------------------------- proxying
@@ -611,7 +835,127 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(dict(playit.P))
         if method == "POST" and path == "/api/dash/login":
             return self.handle_login()
+        if method == "GET" and path == "/api/dash/servers":
+            return self.send_json(self.servers_info())
+        if method == "POST" and path == "/api/dash/servers/create":
+            return self.server_create()
+        if method == "POST" and path == "/api/dash/servers/switch":
+            return self.server_switch()
+        if method == "POST" and path == "/api/dash/servers/delete":
+            return self.server_delete()
+        if method == "POST" and path == "/api/dash/toggles":
+            return self.handle_toggles()
+        if method == "POST" and path == "/api/dash/memory":
+            return self.handle_memory()
         return self.send_error_json(404, "no such dashboard endpoint")
+
+    # -- multiple servers
+
+    def servers_info(self):
+        read_dash_state()
+        names = set(DASH["servers"])
+        if os.path.isdir(SERVERS_BASE):
+            names |= {n for n in os.listdir(SERVERS_BASE)
+                      if os.path.isdir(os.path.join(SERVERS_BASE, n)) and not n.startswith(".")}
+        with STATE_LOCK:
+            switching = bool(STATE.get("switching"))
+            child = STATE["child"]
+        active_running = child is not None and child.poll() is None
+        return {
+            "active": DASH["active"],
+            "switching": switching,
+            "servers": [{
+                "name": n,
+                "active": n == DASH["active"],
+                "initialized": is_initialized(n),
+                "desired": server_state(n).get("desired"),
+                "running": n == DASH["active"] and active_running,
+                "port": server_port(n),
+            } for n in names],
+        }
+
+    def server_create(self):
+        params = json.loads(self.read_body() or b"{}")
+        name = str(params.get("name") or "").strip().lower().replace(" ", "-")
+        if not valid_server_name(name):
+            return self.send_error_json(400, "the name may only use a-z, 0-9 and dashes (1-24 chars)")
+        if os.path.exists(server_dir(name)) or name in DASH["servers"]:
+            return self.send_error_json(400, "a server named '%s' already exists" % name)
+        if not params.get("eula"):
+            return self.send_error_json(400, "the Minecraft EULA must be accepted to run a server")
+        code, lines = run_init(params, name)
+        if code != 0:
+            return self.send_error_json(500, "server creation failed: %s" % ("\n".join(lines[-5:]) or "unknown error"))
+        with STATE_LOCK:
+            DASH["servers"][name] = {"desired": "stopped", "toggles": {}}
+            write_dash_state()
+        return self.send_json({"ok": True, "name": name})
+
+    def server_switch(self):
+        params = json.loads(self.read_body() or b"{}")
+        name = str(params.get("name") or "")
+        if not valid_server_name(name) or not os.path.isdir(server_dir(name)):
+            return self.send_error_json(400, "no such server")
+        with STATE_LOCK:
+            if STATE.get("switching"):
+                return self.send_error_json(409, "already switching servers — try again in a moment")
+            if name == DASH["active"]:
+                return self.send_json({"ok": True})
+            STATE["switching"] = True
+        def work():
+            log("switching to server '%s'" % name)
+            stop_child()   # saves the world and stops the current server
+            with STATE_LOCK:
+                old = DASH["active"]
+                server_state(old)["desired"] = "stopped"
+                DASH["active"] = name
+                STATE["child"] = None
+                STATE["supervisor_exit"] = None
+                want = server_state(name).get("desired")
+                STATE["desired"] = want if want in ("running", "stopped") else "stopped"
+                STATE["respawn_delay"] = 5
+                STATE["switching"] = False
+                STATE["spawn_id"] = STATE.get("spawn_id", 0) + 1
+            write_dash_state()
+        threading.Thread(target=work, daemon=True).start()
+        return self.send_json({"ok": True})
+
+    def server_delete(self):
+        params = json.loads(self.read_body() or b"{}")
+        name = str(params.get("name") or "")
+        if not valid_server_name(name) or not os.path.isdir(server_dir(name)):
+            return self.send_error_json(400, "no such server")
+        if name == DASH["active"]:
+            return self.send_error_json(400, "switch to another server first, then delete this one")
+        shutil.rmtree(server_dir(name), ignore_errors=True)
+        with STATE_LOCK:
+            DASH["servers"].pop(name, None)
+            write_dash_state()
+        return self.send_json({"ok": True})
+
+    def handle_toggles(self):
+        params = json.loads(self.read_body() or b"{}")
+        rule = str(params.get("rule") or "")
+        value = bool(params.get("value"))
+        if rule not in game_rule_defaults:
+            return self.send_error_json(400, "unknown gameplay toggle")
+        server_state()["toggles"][rule] = value
+        write_dash_state()
+        sent = False
+        if STATE.get("child") is not None and STATE["child"].poll() is None:
+            status, lines = send_command("gamerule %s %s" % (rule, "true" if value else "false"))
+            sent = status == 200
+        return self.send_json({"ok": True, "applied_now": sent,
+                               "note": "" if sent else "applies when the server starts"})
+
+    def handle_memory(self):
+        params = json.loads(self.read_body() or b"{}")
+        mode = params.get("mode")
+        if mode not in ("normal", "low"):
+            return self.send_error_json(400, "mode must be 'normal' or 'low'")
+        set_low_memory(mode == "low")
+        return self.send_json({"ok": True, "mode": mode,
+                               "note": "applies at the next server restart"})
 
     def dash_state(self):
         with STATE_LOCK:
@@ -624,6 +968,7 @@ class Handler(BaseHTTPRequestHandler):
         pstate["log"] = pstate["log"][-8:]
         state = {
             "initialized": is_initialized(),
+            "active": DASH["active"],
             "release": current_release_tag(),
             "init": init,
             "import": None,
@@ -632,9 +977,13 @@ class Handler(BaseHTTPRequestHandler):
             "supervisor_exit": supervisor_exit,
             "password_required": bool(DASH_PASSWORD),
             "playit": pstate,
+            "toggles": dict(server_state().get("toggles") or {}),
+            "rules": game_rule_defaults,
+            "memory_mode": "low" if get_low_memory() else "normal",
         }
         with STATE_LOCK:
             state["import"] = dict(STATE["import"])
+            state["switching"] = bool(STATE.get("switching"))
         state["supervisor_alive"] = child is not None and child.poll() is None
         with STATE_LOCK:
             state["prepare"] = dict(STATE["prepare"])
@@ -665,6 +1014,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def proxy_api(self, method):
         body = self.read_body(16 * 1024 * 1024) if method in ("POST", "PATCH", "DELETE") else None
+        if method == "PATCH" and self.path.split("?", 1)[0] == "/api/v1/config" and body:
+            # make pasted MOTD generator output (motd.gg and friends) work: & codes and
+            # \u00a7 escapes become § codes before the server stores them
+            try:
+                payload = json.loads(body)
+                motd = (payload.get("changes") or {}).get("server.motd")
+                if isinstance(motd, str):
+                    payload["changes"]["server.motd"] = normalize_motd(motd)
+                    body = json.dumps(payload).encode()
+            except ValueError:
+                pass
         stream = "text/event-stream" in (self.headers.get("Accept") or "")
         status, headers, data, conn = self.api_call(method, self.path, body,
                                                     {"Accept": self.headers.get("Accept", "*/*")},
@@ -766,7 +1126,11 @@ class Handler(BaseHTTPRequestHandler):
             params = json.loads(self.read_body() or b"{}")
             if not params.get("eula"):
                 return self.send_error_json(400, "the Minecraft EULA must be accepted to run a server")
-            run_init(params)
+            code, lines = run_init(params)
+            with STATE_LOCK:
+                STATE["init"] = {"running": False, "returncode": code, "log": lines}
+            if code != 0:
+                return self.send_error_json(500, "server creation failed: " + "\n".join(lines[-3:]))
         return self.send_json({"ok": True})
 
     # -- game files
@@ -775,8 +1139,8 @@ class Handler(BaseHTTPRequestHandler):
         found = find_prepared_resources()
         if not found:
             return self.send_json({"ok": False, "message": "no folder with prepared game files (registries.json) "
-                                  "found under %s or %s" % (os.path.join(SERVER_DIR, "resources"), INBOX_DIR)})
-        run_capture([horizon_bin(), "--dir", SERVER_DIR, "import-resources", found[0]], "import")
+                                  "found under %s or %s" % (os.path.join(server_dir(), "resources"), INBOX_DIR)})
+        run_capture([horizon_bin(), "--dir", server_dir(), "import-resources", found[0]], "import")
         return self.send_json({"ok": True, "message": "importing %s" % found[0]})
 
     def import_upload(self):
@@ -892,7 +1256,7 @@ def extract_prepared_zip(zip_path, boundary):
                 return False, ("the zip has no registries.json: it should be a zip of the prepared "
                                "26.3 folder (from horizon-prepare --prepare on your own computer)")
             top = os.path.dirname(reg[0])
-            dest = os.path.join(SERVER_DIR, "resources", "upload-%d" % int(time.time()))
+            dest = os.path.join(server_dir(), "resources", "upload-%d" % int(time.time()))
             os.makedirs(dest, exist_ok=True)
             for info in zf.infolist():
                 name = info.filename
@@ -925,6 +1289,7 @@ def main():
     signal.signal(signal.SIGTERM, handle_sigterm)
     signal.signal(signal.SIGINT, handle_sigterm)
     seed_horizon_home()
+    migrate_servers()
     playit_enabled = load_desired()
     playit.boot(playit_enabled)
     threading.Thread(target=supervisor_loop, daemon=True).start()

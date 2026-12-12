@@ -22,7 +22,10 @@ services:
       # Horizon's install dir: releases, `current` symlink, prepared game-files. Persists across
       # restarts so the built-in updater works and stays updated.
       - ${APP_DATA_DIR}/data/horizon:/horizon
-      # The server folder: server.toml, the world, backups, logs.
+      # All servers live under /data/servers (the dashboard can host several, one at a time).
+      - ${APP_DATA_DIR}/data/servers:/data/servers
+      # Old installs keep their single server folder here; it is migrated into /data/servers/main
+      # on first start.
       - ${APP_DATA_DIR}/data/server:/data/server
       # Drop a prepared 26.3 folder here (SMB/file manager) and press "Scan" in the dashboard.
       - ${APP_DATA_DIR}/data/inbox:/data/inbox
