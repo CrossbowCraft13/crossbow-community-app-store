@@ -300,10 +300,13 @@ def supervisor():
 
 def boot(playit_enabled):
     """Called once from the dashboard: enable the tunnel if the user left it on."""
-    os.makedirs(PLAYIT_DIR, exist_ok=True)
-    with P_LOCK:
-        P["enabled"] = bool(playit_enabled)
-        P["claimed"] = read_secret() is not None
-    if P["enabled"]:
-        start()
-        threading.Thread(target=supervisor, daemon=True).start()
+    try:
+        os.makedirs(PLAYIT_DIR, exist_ok=True)
+        with P_LOCK:
+            P["enabled"] = bool(playit_enabled)
+            P["claimed"] = read_secret() is not None
+        if P["enabled"]:
+            start()
+            threading.Thread(target=supervisor, daemon=True).start()
+    except Exception as e:  # noqa: BLE001
+        P.setdefault("log", []).append("[playit] could not start: %s" % e)

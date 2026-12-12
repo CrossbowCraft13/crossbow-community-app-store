@@ -38,8 +38,11 @@ import playit
 HORIZON_HOME = os.environ.get("HORIZON_HOME", "/horizon")
 SEED_DIR = os.environ.get("HORIZON_SEED_DIR", "/seed")
 DATA_DIR = os.environ.get("HORIZON_DATA_DIR", "/data")
-SERVERS_BASE = os.environ.get("HORIZON_SERVERS_DIR", os.path.join(DATA_DIR, "servers"))
+# The servers home lives inside the long-standing /data/server mount: brand-new mount paths
+# that docker creates on update come out root-owned, and this app runs as uid 1000.
+SERVERS_BASE = os.environ.get("HORIZON_SERVERS_DIR", os.path.join(DATA_DIR, "server", "servers"))
 SERVER_DIR = os.environ.get("HORIZON_SERVER_DIR", os.path.join(DATA_DIR, "server"))  # pre-multi-server layout
+LEGACY_SERVERS_BASE = os.path.join(DATA_DIR, "servers")  # the 2026.12.15 layout
 INBOX_DIR = os.environ.get("HORIZON_INBOX_DIR", "/data/inbox")
 MC_DIR = os.environ.get("HORIZON_MC_DIR", os.path.join(HORIZON_HOME, "minecraft"))
 MC_VERSION = os.environ.get("HORIZON_MC_VERSION", "26.3")
@@ -167,25 +170,60 @@ def set_desired(name, want):
 
 
 def migrate_servers():
-    """Single-server installs kept one server at /data/server: move it to
-    /data/servers/main and carry its state file over."""
+    """Bring older layouts into SERVERS_BASE. Never allowed to crash startup: if anything
+    here fails, the dashboard still comes up."""
+    try:
+        _migrate_servers_inner()
+    except Exception as e:  # noqa: BLE001
+        log("server migration skipped:", e)
+
+
+def _migrate_servers_inner():
     read_dash_state()
+
+    # 2026.12.15 kept servers in /data/servers — a mount that docker may have created
+    # root-owned, so only ever read from it, and move what we can
+    if os.path.isdir(LEGACY_SERVERS_BASE):
+        try:
+            for entry in os.listdir(LEGACY_SERVERS_BASE):
+                if entry.startswith("."):
+                    continue
+                src = os.path.join(LEGACY_SERVERS_BASE, entry)
+                dst = os.path.join(SERVERS_BASE, entry)
+                if os.path.isdir(src) and not os.path.exists(dst):
+                    os.makedirs(SERVERS_BASE, exist_ok=True)
+                    shutil.move(src, dst)
+                    log("migrated %s -> %s" % (src, dst))
+        except OSError as e:
+            log("could not pull servers from %s (%s); leaving them there" % (LEGACY_SERVERS_BASE, e))
+        try:
+            legacy_state = os.path.join(LEGACY_SERVERS_BASE, ".dashboard.json")
+            if os.path.isfile(legacy_state) and not os.path.isfile(DASH_STATE_PATH):
+                os.makedirs(SERVERS_BASE, exist_ok=True)
+                shutil.move(legacy_state, DASH_STATE_PATH)
+        except OSError:
+            pass
+        read_dash_state()
+
+    # pre-multi-server installs kept one server directly in /data/server
     if os.path.isdir(SERVER_DIR) and not os.path.isdir(server_dir(DASH["active"])):
         dst = server_dir(DASH["active"])
-        os.makedirs(dst, exist_ok=True)
         try:
+            os.makedirs(dst, exist_ok=True)
             # /data/server is a bind-mount point: moving the folder itself fails with
-            # EBUSY, so move its contents
+            # EBUSY, so move its contents (the servers/ home we just created stays)
             for entry in os.listdir(SERVER_DIR):
+                if entry == "servers":
+                    continue
                 shutil.move(os.path.join(SERVER_DIR, entry), os.path.join(dst, entry))
             log("migrated %s -> %s" % (SERVER_DIR, dst))
         except OSError as e:
             log("could not migrate the old server folder:", e)
-            return
-        try:
-            os.rmdir(SERVER_DIR)  # only works when it is not a mount point
-        except OSError:
-            pass
+        else:
+            try:
+                os.rmdir(SERVER_DIR)  # only works when it is not a mount point
+            except OSError:
+                pass
     if not DASH["servers"]:
         # the old single-server state file moved along with the folder
         legacy = os.path.join(server_dir(DASH["active"]), ".dashboard.json")
@@ -244,8 +282,11 @@ def seed_horizon_home():
         with open(shim, "w") as f:
             f.write("#!/bin/sh\nexec '%s/%s' \"$@\"\n" % (current, tool))
         os.chmod(shim, 0o755)
-    os.makedirs(SERVERS_BASE, exist_ok=True)
-    os.makedirs(INBOX_DIR, exist_ok=True)
+    for d in (SERVERS_BASE, INBOX_DIR):
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as e:
+            log("could not create %s: %s" % (d, e))
 
 
 def horizon_bin():
