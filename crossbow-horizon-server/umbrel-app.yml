@@ -8,15 +8,15 @@ version: 2026.12.06
 tagline: Host a Minecraft server without Java — Horizon, rewritten in Rust
 description: >-
   Run a Minecraft: Java Edition 26.3 dedicated server powered by Horizon — Minecraft rewritten
-  in Rust. One native program: no Java, fast startup, low memory. Vanilla 26.3 clients and
-  Horizon clients can join.
+  in Rust. One native program: no Java runtime for players to install, fast startup, low memory.
+  Vanilla 26.3 clients and Horizon clients can join.
 
 
-  First-run setup happens in the dashboard: accept the Minecraft EULA, name your world, import
-  the prepared game files from your own copy of Minecraft 26.3 (nothing of Mojang's is downloaded
-  or shipped), and start playing. The dashboard shows live TPS, MSPT, RAM and CPU graphs, a
-  console, player moderation (whitelist, ops, bans, kicks), backups, settings and the Horizon
-  web panel.
+  Setup is automatic: accept the Minecraft EULA and the dashboard downloads Minecraft's public
+  game files and prepares them with horizon-prepare in the background — no launcher, no login
+  (you can still bring the files from your own copy instead). Then the dashboard shows live
+  TPS, MSPT, RAM and CPU graphs, a console, player moderation (whitelist, ops, bans, kicks),
+  backups, settings and the Horizon web panel.
 
 
   Players join at your Umbrel's address, port 25565. By default the whitelist is on and every
@@ -31,6 +31,8 @@ support: https://github.com/CrossbowCraft13/crossbow-community-app-store/issues
 port: 3000
 gallery:
   - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-horizon-server/screenshots/1.png
+  - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-horizon-server/screenshots/2.png
+  - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-horizon-server/screenshots/3.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""

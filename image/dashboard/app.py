@@ -32,10 +32,15 @@ import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import mcfetch
+
 HORIZON_HOME = os.environ.get("HORIZON_HOME", "/horizon")
 SEED_DIR = os.environ.get("HORIZON_SEED_DIR", "/seed")
 SERVER_DIR = os.environ.get("HORIZON_SERVER_DIR", "/data/server")
 INBOX_DIR = os.environ.get("HORIZON_INBOX_DIR", "/data/inbox")
+MC_DIR = os.environ.get("HORIZON_MC_DIR", os.path.join(HORIZON_HOME, "minecraft"))
+MC_VERSION = os.environ.get("HORIZON_MC_VERSION", "26.3")
+AUTO_PREPARE = os.environ.get("HORIZON_AUTO_PREPARE", "1") != "0"
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 DASH_PORT = int(os.environ.get("DASH_PORT", "3000"))
 DASH_PASSWORD = os.environ.get("DASHBOARD_PASSWORD", "")  # optional; Umbrel auth is in front
@@ -49,6 +54,9 @@ STATE = {
     "supervisor_exit": None,  # how the last child ended
     "init": {"running": False, "returncode": None, "log": []},
     "import": {"running": False, "returncode": None, "log": []},
+    "prepare": {"running": False, "stage": "", "log": [], "version": "", "returncode": None,
+                "files_done": 0, "files_total": 0, "bytes_done": 0, "bytes_total": 0},
+    "auto_prepare_tried": False,
 }
 STATE_LOCK = threading.Lock()
 
@@ -167,6 +175,7 @@ def spawn_server():
 def supervisor_loop():
     """Keep `horizon-server run` up unless the user asked for it to stay down."""
     while True:
+        maybe_auto_prepare()
         with STATE_LOCK:
             want = STATE["desired"] == "running"
             proc = STATE["child"]
@@ -254,6 +263,119 @@ def run_import(target, delete_after=None):
         threading.Thread(target=cleanup, daemon=True).start()
 
 
+# ------------------------------------------------------------------- auto-prepare
+
+
+def java_version_ok():
+    java = shutil.which("java")
+    if not java:
+        return False, "no java on PATH"
+    try:
+        out = subprocess.run(["java", "-version"], capture_output=True, text=True, timeout=30)
+        text = (out.stderr or out.stdout or "")
+        match = re.search(r'"(\d+)(?:\.[\d.]+)?"', text)
+        major = int(match.group(1)) if match else 0
+        return major >= 25, "java reports major version %d" % major
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+
+
+def _dlog(state, line):
+    state["log"].append(line)
+    state["log"] = state["log"][-400:]
+    print("[prepare] " + line, flush=True)
+
+
+def _pinned_version():
+    """The Minecraft version and version-JSON sha1 the current release's research lock pins."""
+    try:
+        lock = json.load(open(os.path.join(horizon_install_dir(), "current", "research-lock.json")))
+        mc = lock.get("minecraft", {})
+        return mc.get("version") or MC_VERSION, mc.get("manifest_sha1")
+    except (OSError, ValueError, KeyError):
+        return MC_VERSION, None
+
+
+def run_prepare(version_id=MC_VERSION):
+    """Download a Minecraft install from Mojang's public CDN and prepare Horizon's game files,
+    in the background. One at a time."""
+    with STATE_LOCK:
+        if STATE["prepare"]["running"]:
+            return False
+        STATE["prepare"].update(running=True, stage="starting", returncode=None, log=[],
+                                files_done=0, files_total=0, bytes_done=0, bytes_total=0,
+                                version=version_id)
+
+    prep = STATE["prepare"]  # shared dict; mcfetch updates it directly
+    pinned = _pinned_version()
+    if version_id == MC_VERSION:
+        version_id = pinned[0]  # prepare the exact version this Horizon release was built for
+
+    def work():
+        try:
+            ok, why = java_version_ok()
+            if not ok:
+                raise RuntimeError("horizon-prepare needs a Java 25 runtime: " + why)
+            free = shutil.disk_usage(HORIZON_HOME).free
+            if free < 3 * 1024**3:
+                _dlog(prep, "warning: only %.1f GB free — the download and the prepared files "
+                            "take a few GB" % (free / 1e9))
+            _dlog(prep, "fetching Minecraft %s from Mojang's public download servers" % version_id)
+            mcfetch.fetch_minecraft(MC_DIR, version_id, prep, pinned_sha1=pinned[1])
+            _dlog(prep, "preparing Horizon's game files with horizon-prepare (runs Java "
+                        "exporters; takes a few minutes)")
+            with STATE_LOCK:
+                prep["stage"] = "preparing"
+            args = [os.path.join(horizon_bin_dir(), "horizon-prepare"), "--prepare",
+                    "--server-jar", os.path.join(MC_DIR, "server.jar"),
+                    "--minecraft-dir", MC_DIR]
+            _dlog(prep, "$ " + " ".join(args))
+            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, text=True, errors="replace")
+            for line in proc.stdout:
+                with STATE_LOCK:
+                    _dlog(prep, line.rstrip("\n"))
+            proc.wait()
+            code = proc.returncode
+            if code == 0:
+                with STATE_LOCK:
+                    prep["stage"] = "done"
+                    STATE["respawn_delay"] = 5
+                _dlog(prep, "game files prepared — starting the server")
+            else:
+                with STATE_LOCK:
+                    prep["stage"] = "failed"
+                _dlog(prep, "horizon-prepare failed with code %d — see the log above; you can "
+                            "also upload prepared files manually" % code)
+            with STATE_LOCK:
+                prep["returncode"] = code
+        except Exception as e:  # noqa: BLE001
+            with STATE_LOCK:
+                prep["stage"] = "failed"
+                prep["returncode"] = -1
+                _dlog(prep, "error: %s" % e)
+        finally:
+            with STATE_LOCK:
+                prep["running"] = False
+
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
+def maybe_auto_prepare():
+    """Seamless mode: after a first-run init, if no game files are in place, fetch and prepare
+    them in the background on our own. Once per container start."""
+    if not AUTO_PREPARE or not is_initialized() or find_prepared_resources():
+        return
+    with STATE_LOCK:
+        if STATE["auto_prepare_tried"] or STATE["prepare"]["running"]:
+            return
+        STATE["auto_prepare_tried"] = True
+    log("no prepared game files: downloading Minecraft %s and preparing them "
+        "automatically (HORIZON_AUTO_PREPARE=0 to disable)" % MC_VERSION)
+    run_prepare(MC_VERSION)
+
+
 def run_init(params):
     args = [horizon_bin(), "--dir", SERVER_DIR, "init", "--yes"]
     if params.get("eula"):
@@ -296,7 +418,7 @@ def proxy_request(method, target_host, target_port, path, body, headers, stream_
         conn.request(method, path, body=body, headers=headers)
         resp = conn.getresponse()
         data = resp.read() if not stream_response else None
-        return resp.status, resp.headers, data, conn if stream_response else None
+        return resp.status, resp.headers, data, resp if stream_response else None
     except (OSError, http.client.HTTPException) as e:
         return 502, {}, json.dumps({"error": str(e)}).encode(), None
 
@@ -364,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/panel/"):
                 if not self.authorized():
                     return self.send_error_json(401, "sign in first")
-                return self.proxy_panel(method, path)
+                return self.proxy_panel(method, self.path)
             if method == "GET":
                 return self.handle_static(path)
             return self.send_error_json(405, "method not allowed")
@@ -395,6 +517,13 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/dash/import-log":
             with STATE_LOCK:
                 return self.send_json(STATE["import"])
+        if method == "POST" and path == "/api/dash/prepare-auto":
+            params = json.loads(self.read_body() or b"{}")
+            started = run_prepare(str(params.get("version") or MC_VERSION))
+            return self.send_json({"ok": started, "message": "" if started else "a prepare run is already in progress"})
+        if method == "GET" and path == "/api/dash/prepare-log":
+            with STATE_LOCK:
+                return self.send_json(STATE["prepare"])
         if method == "POST" and path == "/api/dash/login":
             return self.handle_login()
         return self.send_error_json(404, "no such dashboard endpoint")
@@ -418,6 +547,8 @@ class Handler(BaseHTTPRequestHandler):
         with STATE_LOCK:
             state["import"] = dict(STATE["import"])
         state["supervisor_alive"] = child is not None and child.poll() is None
+        with STATE_LOCK:
+            state["prepare"] = dict(STATE["prepare"])
         state["api_up"] = False
         if api_addr:
             try:
@@ -454,6 +585,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", headers.get("Content-Type", "text/event-stream"))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.close_connection = True
             self.end_headers()
             try:
                 while True:
@@ -509,15 +642,17 @@ class Handler(BaseHTTPRequestHandler):
             v = rh.get(k)
             if v:
                 self.send_header(k, v)
-        self.send_header("Transfer-Encoding", "chunked")
+        # stream to the end of the response and close: no framing games
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         try:
             while True:
                 chunk = conn.read(65536)
                 if not chunk:
                     break
-                self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
-            self.wfile.write(b"0\r\n\r\n")
+                self.wfile.write(chunk)
+                self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError, http.client.HTTPException):
             pass
         finally:

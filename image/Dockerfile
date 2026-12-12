@@ -10,6 +10,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 curl ca-certificates openssl unzip tini \
     && rm -rf /var/lib/apt/lists/*
 
+# Java 25 (Temurin JRE): horizon-prepare runs Minecraft's data exporters on JVMs
+RUN curl -fsSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/hotspot/normal/eclipse" \
+        -o /tmp/jre.tar.gz \
+    && mkdir -p /opt/java \
+    && tar -xzf /tmp/jre.tar.gz -C /opt/java --strip-components=1 \
+    && rm /tmp/jre.tar.gz
+
 # Bake the newest signed Horizon release at build time (HORIZON_VERSION: nightly, or a tag like
 # nightly-2026-12-06-11cd443). The install script verifies Horizon's signature and SHA-256 pins.
 ARG HORIZON_VERSION=nightly
@@ -25,6 +32,9 @@ ENV HOME=/horizon \
     HORIZON_HOME=/horizon \
     HORIZON_SERVER_DIR=/data/server \
     HORIZON_INBOX_DIR=/data/inbox \
+    HORIZON_MC_DIR=/horizon/minecraft \
+    JAVA_HOME=/opt/java \
+    PATH=/opt/java/bin:$PATH \
     DASH_PORT=3000 \
     PYTHONUNBUFFERED=1
 

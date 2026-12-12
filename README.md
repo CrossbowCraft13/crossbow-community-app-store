@@ -17,23 +17,30 @@ A community app store for [umbrelOS](https://umbrel.com). Currently ships:
 
 ## After installing
 
-The app opens into a setup wizard:
+The app opens into a short setup wizard: accept the Minecraft EULA, name your world, and press
+**Create server**. That's it — the dashboard then downloads Minecraft's public game files from
+Mojang's own download servers (sha1-verified, the pinned 26.3 version JSON this Horizon release
+was built against), runs Horizon's `horizon-prepare` to turn them into the server's game files,
+and starts the server. Watch the progress live in the wizard; the whole thing is hands-off.
 
-1. **Prepare game files on your own computer** (the image never ships or downloads Mojang files):
-   - Play Minecraft 26.3 once from the official launcher, then run
-     `horizon-prepare --prepare --server-jar /path/to/server.jar` (a Java 25 runtime is needed
-     once; see [Horizon's hosting docs](https://playhorizon.dev/docs/hosting)).
-   - Zip the prepared `26.3` folder and upload it in the dashboard, or copy it into the app's
-     `inbox` folder via SMB / the file manager and press **Scan**.
-2. **Create the server**: accept the Minecraft EULA, name the world, set the seed, port,
-   whitelist and first operator.
-3. Start the server; players join at `<your-umbrel>:25565`.
+Prefer your own copy of the game? In the wizard you can instead upload a zip of the prepared
+`26.3` folder (made on your computer with
+`horizon-prepare --prepare --server-jar /path/to/server.jar`, see
+[Horizon's hosting docs](https://playhorizon.dev/docs/hosting)), or copy it into the app's
+`inbox` folder via SMB / the file manager and press **Scan**.
+
+Players join at `<your-umbrel>:25565`.
 
 The dashboard (port 3000, fronted by your Umbrel login) offers live TPS/MSPT/RAM/CPU graphs,
 a console, the player list with kick/ban/op/whitelist actions, backups with one-click restore,
 `server.toml` settings, and one-click access to Horizon's native web panel. Horizon's built-in
 updater (`Update` button) downloads new signed releases into persistent storage, so updates
 survive container restarts.
+
+Tuning knobs (compose environment): `HORIZON_AUTO_PREPARE=0` disables the automatic
+download-and-prepare, `HORIZON_MC_VERSION` pins a Minecraft version (default `26.3`).
+The downloaded Minecraft install (~1.5 GB, in the app's data folder) is kept so later
+preparations are incremental; the prepared game files land next to it.
 
 ## Updating the app
 

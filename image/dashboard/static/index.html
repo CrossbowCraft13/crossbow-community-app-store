@@ -125,10 +125,52 @@ let state = null;          // from /api/dash/state
 let metrics = [];          // [{t, tps, mspt, players, ram, cpu}]
 let consoleLines = [];
 let activeTab = "overview";
-let consoleSSE = null;
+let consoleTimer = null, logCursor = null, eventCursor = null;
 let configCache = null;
 
 const app = $("#app");
+
+// ---------------------------------------------------------------- prepare card
+function prepareBits(state) {
+  const p = state.prepare || {};
+  let line = "", pct = null, tail = [];
+  if (p.running) {
+    if (p.stage === "preparing") { line = "Preparing Horizon's game files (Java exporters — a few minutes)…"; }
+    else if (p.files_total) {
+      pct = p.bytes_total ? Math.round(100 * p.bytes_done / p.bytes_total) : null;
+      line = `Downloading Minecraft ${p.version}: ${p.files_done}/${p.files_total} files` +
+        (p.bytes_total ? ` · ${fmtBytes(p.bytes_done)} / ${fmtBytes(p.bytes_total)}` : "");
+    } else { line = "Fetching Mojang's version list…"; }
+  } else if (p.stage === "done") { line = "Game files are prepared. ✓"; pct = 100; }
+  else if (p.stage === "failed" || p.returncode !== null && p.returncode !== 0) { line = "Automatic preparation failed — see the log below."; }
+  tail = (p.log || []).slice(-3);
+  return {p, line, pct, tail};
+}
+
+function renderPrepareCard(state) {
+  const card = $("#prepare-card");
+  if (!card) return;
+  const {p, line, pct, tail} = prepareBits(state);
+  const bar = pct == null && p.running ? el("div", {class:"spinner"}) : null;
+  let inner = [el("div", {}, bar || "", " ", line)];
+  if (pct != null) {
+    inner.push(el("div", {style:"height:6px;background:var(--bg3);border-radius:3px;margin-top:8px;overflow:hidden"},
+      el("div", {style:`height:100%;width:${pct}%;background:var(--accent);transition:width .5s`})));
+  }
+  if (tail.length) inner.push(el("div", {class:"muted", style:"font-size:12px;margin-top:6px;white-space:pre-wrap;font-family:ui-monospace,monospace"}, tail.join("\n")));
+  const canAuto = !p.running && p.stage !== "done";
+  inner.push(el("div", {style:"margin-top:10px; display:flex; gap:8px; flex-wrap:wrap"},
+    canAuto ? el("button", {class: state.initialized ? "" : "primary", onclick: doPrepareAuto},
+      p.stage === "failed" ? "Try again" : "Download & prepare automatically (recommended)") : null,
+    el("span", {class:"muted", style:"align-self:center"}, "or upload / scan below")));
+  card.replaceChildren(...inner);
+}
+async function doPrepareAuto() {
+  try {
+    const b = await api("/api/dash/prepare-auto", {method:"POST", body: JSON.stringify({})});
+    if (b.message) toast(b.message);
+  } catch (e) { toast(e.message); }
+}
 
 // ---------------------------------------------------------------- setup view
 function renderSetup() {
@@ -154,12 +196,14 @@ function renderSetup() {
   function importLabel() { return (importing ? "Importing… " : "") + "Upload prepared game files (.zip)"; }
 
   async function refresh() {
+    if (!document.querySelector("#prepare-card")) { return; }  // setup view is gone
     state = await api("/api/dash/state");
-    if (state.initialized) { renderApp(); return; }
+    if (state.initialized && (!state.prepare || !state.prepare.running)) { renderApp(); return; }
     fileIn.disabled = importing || state.import.running;
     importBtn.disabled = importing || state.import.running;
     scanBtn.disabled = importing || state.import.running;
     importBtn.replaceChildren(importLabel());
+    renderPrepareCard(state);
   }
   setInterval(() => refresh().catch(()=>{}), 3000);
 
@@ -185,8 +229,10 @@ function renderSetup() {
     try {
       const s = await api("/api/dash/state");
       state = s;
-      if (s.initialized) { renderApp(); return; }
-      if (s.init.running || s.init.returncode == null) setTimeout(pollInit, 2000);
+      renderPrepareCard(s);
+      const settled = !s.prepare || !s.prepare.running;
+      if (s.initialized && settled) { renderApp(); return; }
+      if (s.init.running || s.init.returncode == null || s.initialized) setTimeout(pollInit, 2000);
       else { initBtn.disabled = false; initBtn.replaceChildren("Create server"); renderInitLog(); }
     } catch (e) { setTimeout(pollInit, 3000); }
   }
@@ -236,19 +282,12 @@ function renderSetup() {
     el("div", {class:"setup-hero"},
       el("div", {style:"font-size:40px"}, "⛏️"),
       el("h1", {style:"justify-content:center"}, "Set up your Horizon server"),
-      el("p", {class:"muted"}, "Horizon is Minecraft: Java Edition 26.3, rewritten in Rust. Nothing of Mojang's is downloaded or shipped:",
-        " the server needs the prepared game files from your own copy of Minecraft 26.3."),
+      el("p", {class:"muted"}, "Horizon is Minecraft: Java Edition 26.3, rewritten in Rust. The dashboard downloads",
+        " Minecraft's public game files and prepares them for you — no launcher or login needed here.",
+        " Prepared folder found: ", el("b", {}, String((state.resources || []).length))),
       el("div", {class:"steps"},
         el("div", {class:"card"},
-          el("h2", {}, "1 · Prepare game files on your computer"),
-          el("p", {class:"muted"}, "On the computer where you play Minecraft 26.3 (Java 25 needed once):"),
-          el("code", {}, "horizon-prepare --prepare --server-jar /path/to/server.jar"),
-          el("p", {class:"muted"}, "Then either upload the prepared ",
-            el("code", {}, "26.3"), " folder's .zip below, or copy it to the app's ",
-            el("code", {}, "inbox"), " folder (SMB / file manager) and press Scan. Prepared folder found: ",
-            el("b", {}, String((state.resources || []).length)))),
-        el("div", {class:"card"},
-          el("h2", {}, "2 · Create the server"),
+          el("h2", {}, "1 · Create the server"),
           el("label", {}, "World name"), worldIn,
           el("label", {}, "Seed"), seedIn,
           el("label", {}, "Port (players join at your-umbrel-address:port)"), portIn,
@@ -262,10 +301,15 @@ function renderSetup() {
           el("div", {style:"display:flex; gap:8px; align-items:center"}, offlineIn, el("span", {class:"muted"}, "Anyone who reaches the server joins under any name")),
           el("div", {style:"margin-top:14px; display:flex; gap:8px"}, initBtn)),
         el("div", {class:"card"},
-          el("h2", {}, "Game files (step 1)"),
-          el("div", {style:"display:flex; gap:8px; flex-wrap:wrap; align-items:center"}, fileIn, importBtn, scanBtn),
-          el("p", {class:"muted"}, "You can also do this later — the server will refuse to start until the prepared files are in place.")),
+          el("h2", {}, "2 · Game files — automatic, or bring your own"),
+          el("div", {id:"prepare-card"}),
+          el("div", {style:"display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px"}, fileIn, importBtn, scanBtn),
+          el("p", {class:"muted"}, "The automatic option fetches Minecraft ", state.prepare && state.prepare.version || "26.3",
+            " from Mojang's public download servers and prepares the game files with horizon-prepare —",
+            " in the background, no launcher or login needed (you already accepted the EULA for the game you own).",
+            " Prefer your own copy? Upload the prepared 26.3 folder's .zip, or drop it into the app's inbox folder (SMB / file manager) and press Scan.")),
         initLog, importLog)));
+  renderPrepareCard(state);
   renderImportLog();
 }
 
@@ -307,6 +351,9 @@ function renderApp() {
   app.append(header, stats, tabs);
   buildOverview(views.overview.node);
   buildConsole(views.console.node);
+  // banner shown on every tab while the game files are missing
+  const banner = el("div", {id:"prepare-banner", class:"card hidden", style:"margin-bottom:14px; border-color:#5a4620"});
+  app.append(banner);
   views.players.node.append(el("div", {class:"card"}, el("h2", {}, "Players"), el("div", {id:"players-body"}, "…")));
   views.backups.node.append(el("div", {class:"card"}, el("h2", {}, "Backups"), el("div", {id:"backups-body"}, "…")));
   views.settings.node.append(el("div", {class:"card"}, el("h2", {}, "Settings (server.toml)"), el("div", {id:"settings-body"}, "…")));
@@ -355,6 +402,20 @@ function drawChart(name, value, color) {
   ctx.stroke();
 }
 
+function sampleOf(st) {
+  const s = st.sample || {};
+  const g = s.game || {};
+  const ms = g.mspt || {};
+  return {
+    tps: g.tps != null ? Number(g.tps) : undefined,
+    mspt: ms.average != null ? Number(ms.average) : undefined,
+    players: Array.isArray(g.players) ? g.players.length : (g.players != null ? Number(g.players) : undefined),
+    maxPlayers: g.max_players != null ? Number(g.max_players) : undefined,
+    ram: s.rss_bytes != null ? Number(s.rss_bytes) : undefined,
+    cpu: s.cpu_percent != null ? Number(s.cpu_percent) : undefined,
+  };
+}
+
 async function refreshLoop() {
   try {
     state = await api("/api/dash/state");
@@ -380,30 +441,36 @@ async function refreshLoop() {
   setBtn("#btn-panel", !running);
 
   // stats
-  const tps = pick(sample, ["tps", "TPS"]);
-  const mspt = pick(sample, ["mspt", "MSPT"]);
-  const players = pick(sample, ["players", "online", "player_count"]);
-  const ram = pick(sample, ["ram_bytes", "ram", "memory_bytes", "memory"]);
-  const cpu = pick(sample, ["cpu", "cpu_percent"]);
+  const sp = sampleOf(st);
   const stats = $("#stats");
   if (stats) {
+    const maxP = sp.maxPlayers ?? (configCache?.server?.max_players) ?? "?";
     stats.replaceChildren(
-      statCard(running ? (tps != null ? Number(tps).toFixed(1) : "–") : "–", "TPS"),
-      statCard(running && mspt != null ? Number(mspt).toFixed(1) + " ms" : "–", "MSPT"),
-      statCard(running ? String(players ?? "–") + " / " + ((st.sample||{}).max_players ?? (configCache?.server?.max_players) ?? "?") : "–", "Players"),
-      statCard(running ? fmtBytes(Number(ram)) : "–", "RAM"),
-      statCard(running && cpu != null ? Number(cpu).toFixed(1) + "%" : "–", "CPU"));
+      statCard(running && sp.tps != null ? sp.tps.toFixed(1) : "–", "TPS"),
+      statCard(running && sp.mspt != null ? sp.mspt.toFixed(1) + " ms" : "–", "MSPT"),
+      statCard(running ? String(sp.players ?? "–") + " / " + maxP : "–", "Players"),
+      statCard(running ? fmtBytes(sp.ram) : "–", "RAM"),
+      statCard(running && sp.cpu != null ? sp.cpu.toFixed(1) + "%" : "–", "CPU"));
   }
-  if (running && tps != null) {
-    drawChart("TPS", Number(tps), "#4fd68f");
-    if (mspt != null) drawChart("MSPT (ms)", Number(mspt), "#e6b450");
-    if (ram != null) drawChart("RAM", Number(ram) / 1e9, "#4c8dff");
-    if (cpu != null) drawChart("CPU %", Number(cpu), "#b07ae6");
-    const labels = ["TPS", "MSPT (ms)", "RAM", "CPU %"];
-    labels.forEach((l, i) => { const s = $("#cv-" + i); if (s) s.textContent = l; });
+  if (running && sp.tps != null) {
+    drawChart("TPS", sp.tps, "#4fd68f");
+    if (sp.mspt != null) drawChart("MSPT (ms)", sp.mspt, "#e6b450");
+    if (sp.ram != null) drawChart("RAM", sp.ram / 1e9, "#4c8dff");
+    if (sp.cpu != null) drawChart("CPU %", sp.cpu, "#b07ae6");
   }
-  // join info
+  // join info / missing-files banner
   const ji = $("#join-info");
+  const banner = $("#prepare-banner");
+  if (banner) {
+    if (!running && !(state.resources || []).length) {
+      banner.classList.remove("hidden");
+      banner.replaceChildren(el("h2", {}, "The server can't start: game files aren't prepared yet"),
+        el("div", {id:"prepare-card"}));
+      renderPrepareCard(state);
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
   if (ji) {
     const port = (configCache && configCache.server && configCache.server.port) || 25565;
     const online = configCache && configCache.server && configCache.server.online_mode !== false;
@@ -415,14 +482,12 @@ async function refreshLoop() {
   // poll metrics through the API proxy
   if (running) {
     api("/api/v1/metrics?since=" + Math.floor(Date.now()/1000 - 30)).then(m => {
-      const samples = m.samples || [];
-      for (const s of samples.slice(-2)) {
-        const t2 = pick(s, ["tps", "TPS"]); const m2 = pick(s, ["mspt", "MSPT"]);
-        const r = pick(s, ["ram_bytes", "ram", "memory_bytes", "memory"]); const c2 = pick(s, ["cpu", "cpu_percent"]);
-        if (t2 != null) drawChart("TPS", Number(t2), "#4fd68f");
-        if (m2 != null) drawChart("MSPT (ms)", Number(m2), "#e6b450");
-        if (r != null) drawChart("RAM", Number(r) / 1e9, "#4c8dff");
-        if (c2 != null) drawChart("CPU %", Number(c2), "#b07ae6");
+      for (const s of (m.samples || []).slice(-2)) {
+        const sp = sampleOf({sample: s});
+        if (sp.tps != null) drawChart("TPS", sp.tps, "#4fd68f");
+        if (sp.mspt != null) drawChart("MSPT (ms)", sp.mspt, "#e6b450");
+        if (sp.ram != null) drawChart("RAM", sp.ram / 1e9, "#4c8dff");
+        if (sp.cpu != null) drawChart("CPU %", sp.cpu, "#b07ae6");
       }
     }).catch(() => {});
     if (!configCache) configCache = await api("/api/v1/config").then(c => c.config).catch(() => null);
@@ -476,18 +541,29 @@ function drawConsole() {
   log.scrollTop = log.scrollHeight;
 }
 function connectConsole() {
-  if (consoleSSE) return;
-  consoleSSE = new EventSource("/api/v1/events?types=log,join,leave,chat,death,kick,phase");
-  consoleSSE.onmessage = ev => {
+  // the events feed answers JSON when we don't ask for SSE — poll it (with the logs feed)
+  stopConsolePoll();
+  logCursor = null; eventCursor = null;
+  const tick = async () => {
+    if (activeTab !== "console" || !$("#console-log")) return;  // paused off-tab
     try {
-      const d = JSON.parse(ev.data);
-      const line = typeof d === "string" ? d : (d.line || d.message || JSON.stringify(d));
-      consoleLines.push(line);
-      drawConsole();
-    } catch { consoleLines.push(ev.data); drawConsole(); }
+      const l = await api("/api/v1/logs" + (logCursor != null ? "?since=" + logCursor : ""));
+      logCursor = l.next;
+      for (const line of (l.lines || [])) consoleLines.push(typeof line === "string" ? line : (line.line || JSON.stringify(line)));
+      const ev = await api("/api/v1/events?" + (eventCursor != null ? "since=" + eventCursor + "&" : "") + "types=join,leave,kick,chat,death,phase");
+      eventCursor = ev.next;
+      for (const e2 of (ev.events || [])) {
+        if (e2.type === "log") continue;
+        const text = e2.type === "phase" ? (e2.phase || e2.line || "") : (e2.line || e2.message || JSON.stringify(e2));
+        consoleLines.push("[" + e2.type + "] " + text);
+      }
+      if ((l.lines || []).length || (ev.events || []).length) drawConsole();
+    } catch (e) { /* the server is between starts */ }
+    consoleTimer = setTimeout(tick, 2000);
   };
-  consoleSSE.onerror = () => { consoleSSE.close(); consoleSSE = null; setTimeout(connectConsole, 4000); };
+  tick();
 }
+function stopConsolePoll() { if (consoleTimer) { clearTimeout(consoleTimer); consoleTimer = null; } }
 
 // ---- players
 async function renderPlayers() {
