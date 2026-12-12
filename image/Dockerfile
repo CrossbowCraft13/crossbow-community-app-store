@@ -17,6 +17,15 @@ RUN curl -fsSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/ho
     && tar -xzf /tmp/jre.tar.gz -C /opt/java --strip-components=1 \
     && rm /tmp/jre.tar.gz
 
+# playit.gg agent (optional tunnel so players can join without port forwarding), pinned
+ARG PLAYIT_VERSION=2.1.0
+RUN mkdir -p /opt/playit \
+    && curl -fsSL -o /opt/playit/playit \
+        "https://github.com/playit-cloud/playit-agent/releases/download/v${PLAYIT_VERSION}/playit-linux-amd64" \
+    && curl -fsSL -o /opt/playit/playit-cli \
+        "https://github.com/playit-cloud/playit-agent/releases/download/v${PLAYIT_VERSION}/playit-cli-linux-amd64" \
+    && chmod +x /opt/playit/playit /opt/playit/playit-cli
+
 # Bake the newest signed Horizon release at build time (HORIZON_VERSION: nightly, or a tag like
 # nightly-2026-12-06-11cd443). The install script verifies Horizon's signature and SHA-256 pins.
 ARG HORIZON_VERSION=nightly

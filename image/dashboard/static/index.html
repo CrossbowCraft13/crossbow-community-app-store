@@ -330,7 +330,7 @@ function renderApp() {
 
   const tabs = el("div", {class:"tabs"});
   const views = {};
-  for (const [id, label] of [["overview","Overview"],["console","Console"],["players","Players"],["backups","Backups"],["settings","Settings"]]) {
+  for (const [id, label] of [["overview","Overview"],["console","Console"],["players","Players"],["backups","Backups"],["settings","Settings"],["tunnel","Tunnel (playit.gg)"]]) {
     const b = el("button", {onclick: () => switchTab(id)}, label);
     tabs.append(b);
     views[id] = {button: b, node: el("div", {class:"hidden"})};
@@ -342,7 +342,8 @@ function renderApp() {
       v.node.classList.toggle("hidden", vid !== id);
       v.button.classList.toggle("active", vid === id);
     }
-    if (id === "console") { connectConsole(); }
+    if (id === "console") { startConsolePoll(); }
+    if (id === "tunnel") renderTunnel();
     if (id === "players") renderPlayers();
     if (id === "backups") renderBackups();
     if (id === "settings") renderSettings();
@@ -357,10 +358,11 @@ function renderApp() {
   views.players.node.append(el("div", {class:"card"}, el("h2", {}, "Players"), el("div", {id:"players-body"}, "…")));
   views.backups.node.append(el("div", {class:"card"}, el("h2", {}, "Backups"), el("div", {id:"backups-body"}, "…")));
   views.settings.node.append(el("div", {class:"card"}, el("h2", {}, "Settings (server.toml)"), el("div", {id:"settings-body"}, "…")));
+  buildTunnel(views.tunnel.node);
   switchTab("overview");
 
   refreshLoop();
-  if (activeTab === "console") connectConsole();
+  if (activeTab === "console") startConsolePoll();
 }
 
 // ---- overview
@@ -608,6 +610,80 @@ async function playerAction(action, name, quiet) {
     const r = await api("/api/v1/" + action, {method:"POST", body: JSON.stringify({name})});
     if (!quiet) toast((r.output || []).join(" ") || "done");
   } catch (e) { toast(e.message); }
+}
+
+// ---- tunnel (playit.gg)
+let tunnelRefreshTimer = null;
+function buildTunnel(node) {
+  node.replaceChildren(
+    el("div", {class:"card"},
+      el("h2", {}, "playit.gg tunnel"),
+      el("p", {class:"muted"}, "playit.gg gives your server a public address that works even behind NAT or a", el("br"),
+        "firewall — no port forwarding. Players join at the playit address instead of your home IP."),
+      el("div", {id:"tunnel-body"}),
+      el("div", {style:"margin-top:12px"},
+        el("div", {class:"console", id:"tunnel-log", style:"height:180px"}, "")),
+      el("p", {class:"muted", style:"margin-top:10px"}, "The playit agent runs inside this app; the tunnel points at 127.0.0.1:25565.", el("br"),
+        "After claiming, add a ", el("b", {}, "Minecraft Java"), " tunnel at ",
+        el("a", {href:"https://playit.gg/", target:"_blank"}, "playit.gg"), " (the claim page offers to).")));
+}
+function renderTunnel() {
+  if (tunnelRefreshTimer) { clearTimeout(tunnelRefreshTimer); tunnelRefreshTimer = null; }
+  const tick = async () => {
+    if (activeTab !== "tunnel" || !$("#tunnel-body")) return;
+    try { state = await api("/api/dash/state"); renderTunnelBody(); } catch {}
+    tunnelRefreshTimer = setTimeout(tick, 3000);
+  };
+  tick();
+}
+function renderTunnelBody() {
+  const body = $("#tunnel-body");
+  if (!body) return;
+  const p = (state.playit || {});
+  const log = $("#tunnel-log");
+  if (log) log.replaceChildren((p.log || []).slice(-40).join("\n") || "(no output yet)");
+  if (log && (p.log || []).length) log.scrollTop = log.scrollHeight;
+
+  if (!p.enabled) {
+    const secretIn = el("input", {placeholder:"…or paste your agent secret key (playit.gg → Agents)", style:"flex:1"});
+    const claimBtn = el("button", {class:"primary", onclick: playitAction("enable")}, "Enable & claim a new agent");
+    const secretBtn = el("button", {onclick: () => {
+      const s = secretIn.value.trim();
+      if (!s) return toast("Paste the secret first, or press Enable to claim instead");
+      playitAction("enable", s)();
+    }}, "Use secret");
+    body.replaceChildren(el("div", {style:"display:flex; gap:8px; flex-wrap:wrap; align-items:center"}, claimBtn, secretIn, secretBtn));
+    return;
+  }
+  const bits = [];
+  if (p.claimed) {
+    bits.push(el("p", {}, el("span", {class:"badge b-run"}, el("span", {class:"dot"}), p.running ? "tunnel online" : "starting…"),
+      " Your agent is linked. Players join at the playit.gg address of the tunnel you created (Minecraft Java → 127.0.0.1:25565)."));
+  } else if (p.claim_url) {
+    bits.push(el("p", {}, el("span", {class:"badge b-wait"}, el("span", {class:"dot"}), "waiting for you to claim"),
+      " Open the link, sign in to playit.gg (an account takes a minute) and claim the agent."));
+    bits.push(el("p", {style:"margin-top:10px"},
+      el("a", {class:"", href:p.claim_url, target:"_blank"},
+        el("button", {class:"primary"}, "Open the claim page ↗")),
+      " ", el("code", {}, p.claim_url)));
+  } else {
+    bits.push(el("p", {}, el("span", {class:"badge b-wait"}, el("span", {class:"dot"}), "starting…"), " waiting for the claim link…"));
+  }
+  bits.push(el("div", {style:"margin-top:12px; display:flex; gap:8px; flex-wrap:wrap"},
+    el("button", {onclick: playitAction("relink")}, "New claim link"),
+    el("button", {class:"danger", onclick: playitAction("disable")}, "Disable tunnel"),
+    el("button", {class:"danger", onclick: () => { if (confirm("Unlink this agent from your playit.gg account? The server stays up.")) playitAction("reset")(); }}, "Reset identity")));
+  body.replaceChildren(...bits);
+}
+function playitAction(action, secret) {
+  return async () => {
+    try {
+      await api("/api/dash/playit", {method:"POST", body: JSON.stringify({action, secret})});
+      toast("playit: " + action);
+      state = await api("/api/dash/state");
+      renderTunnelBody();
+    } catch (e) { toast(e.message); }
+  };
 }
 
 // ---- backups

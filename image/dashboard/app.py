@@ -33,6 +33,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import mcfetch
+import playit
 
 HORIZON_HOME = os.environ.get("HORIZON_HOME", "/horizon")
 SEED_DIR = os.environ.get("HORIZON_SEED_DIR", "/seed")
@@ -64,21 +65,29 @@ DASH_STATE_PATH = os.path.join(SERVER_DIR, ".dashboard.json")
 
 
 def load_desired():
-    """The user's last start/stop choice survives container restarts."""
+    """The user's last start/stop choice (and tunnel choice) survive container restarts."""
     try:
         with open(DASH_STATE_PATH) as f:
-            want = json.load(f).get("desired")
+            data = json.load(f)
+        want = data.get("desired")
         if want in ("running", "stopped"):
             STATE["desired"] = want
+        return bool(data.get("playit_enabled"))
     except (OSError, ValueError):
-        pass
+        return False
 
 
-def save_desired():
+def save_desired(playit_enabled=None):
     try:
+        data = {}
+        if os.path.isfile(DASH_STATE_PATH):
+            data = json.load(open(DASH_STATE_PATH))
+        data["desired"] = STATE["desired"]
+        if playit_enabled is not None:
+            data["playit_enabled"] = playit_enabled
         with open(DASH_STATE_PATH, "w") as f:
-            json.dump({"desired": STATE["desired"]}, f)
-    except OSError:
+            json.dump(data, f)
+    except (OSError, ValueError):
         pass
 
 # ---------------------------------------------------------------- horizon home
@@ -569,6 +578,37 @@ class Handler(BaseHTTPRequestHandler):
             if status == 200 or status in (502, 503):  # 503: the supervisor is down; the loop starts it
                 return self.send_json({"ok": True})
             return self.send_error_json(status, data.decode(errors="replace"))
+        if method == "POST" and path == "/api/dash/playit":
+            params = json.loads(self.read_body() or b"{}")
+            action = params.get("action")
+            if action == "enable":
+                secret = str(params.get("secret") or "").strip()
+                if secret and not playit.set_secret(secret):
+                    return self.send_error_json(400, "that doesn't look like a playit agent secret")
+                playit.set_enabled(True)
+                save_desired(playit_enabled=True)
+                return self.send_json({"ok": True})
+            if action == "relink":
+                playit.set_enabled(True)
+                playit.relink()
+                return self.send_json({"ok": True})
+            if action == "disable":
+                playit.set_enabled(False)
+                save_desired(playit_enabled=False)
+                return self.send_json({"ok": True})
+            if action == "set-secret":
+                secret = str(params.get("secret") or "").strip()
+                if not playit.set_secret(secret):
+                    return self.send_error_json(400, "that doesn't look like a playit agent secret")
+                save_desired(playit_enabled=True)
+                return self.send_json({"ok": True})
+            if action == "reset":
+                playit.reset()
+                return self.send_json({"ok": True})
+            return self.send_error_json(400, "unknown playit action")
+        if method == "GET" and path == "/api/dash/playit-log":
+            with playit.P_LOCK:
+                return self.send_json(dict(playit.P))
         if method == "POST" and path == "/api/dash/login":
             return self.handle_login()
         return self.send_error_json(404, "no such dashboard endpoint")
@@ -579,6 +619,9 @@ class Handler(BaseHTTPRequestHandler):
             init = dict(STATE["init"])
             supervisor_exit = STATE["supervisor_exit"]
         api_addr, _ = read_api_endpoint()
+        with playit.P_LOCK:
+            pstate = {k: playit.P[k] for k in ("enabled", "running", "claimed", "claim_url", "log")}
+        pstate["log"] = pstate["log"][-8:]
         state = {
             "initialized": is_initialized(),
             "release": current_release_tag(),
@@ -588,6 +631,7 @@ class Handler(BaseHTTPRequestHandler):
             "api_address": api_addr,
             "supervisor_exit": supervisor_exit,
             "password_required": bool(DASH_PASSWORD),
+            "playit": pstate,
         }
         with STATE_LOCK:
             state["import"] = dict(STATE["import"])
@@ -881,7 +925,8 @@ def main():
     signal.signal(signal.SIGTERM, handle_sigterm)
     signal.signal(signal.SIGINT, handle_sigterm)
     seed_horizon_home()
-    load_desired()
+    playit_enabled = load_desired()
+    playit.boot(playit_enabled)
     threading.Thread(target=supervisor_loop, daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", DASH_PORT), Handler)
     log("dashboard listening on 0.0.0.0:%s (Horizon %s)" % (DASH_PORT, current_release_tag()))

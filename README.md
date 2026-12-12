@@ -37,6 +37,15 @@ a console, the player list with kick/ban/op/whitelist actions, backups with one-
 updater (`Update` button) downloads new signed releases into persistent storage, so updates
 survive container restarts.
 
+## playit.gg tunnel (no port forwarding)
+
+If players can't reach your network, open the **Tunnel** tab and enable playit.gg: open the
+claim link, sign in (or create an account), claim the agent, then add a **Minecraft Java**
+tunnel pointing at `127.0.0.1:25565`. Players then join at your playit address (e.g.
+`something.playit.gg`). Alternatively paste an existing agent secret (playit.gg → your agent).
+The agent runs inside the app's container, its identity is kept in the app's data folder, and
+the tunnel choice survives restarts. Disable or reset it from the same tab.
+
 Tuning knobs (compose environment): `HORIZON_AUTO_PREPARE=0` disables the automatic
 download-and-prepare, `HORIZON_MC_VERSION` pins a Minecraft version (default `26.3`).
 The downloaded Minecraft install (~1.5 GB, in the app's data folder) is kept so later
