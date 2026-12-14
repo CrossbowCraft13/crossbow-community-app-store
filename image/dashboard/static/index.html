@@ -913,7 +913,67 @@ async function renderSettings() {
   } catch (e) {
     configCache = null;
   }
-  body.replaceChildren(buildTogglesCard(), buildMemoryCard(), buildMotdCard(), buildOtherSettingsCard());
+  body.replaceChildren(buildTogglesCard(), buildMemoryCard(), buildIconCard(), buildMotdCard(), buildOtherSettingsCard());
+}
+
+function buildIconCard() {
+  const preview = el("img", {alt:"server image", style:"width:64px; height:64px; border-radius:8px; display:none"});
+  const empty = el("span", {class:"muted"}, "no image set — players see a plain grey square");
+  const file = el("input", {type:"file", accept:"image/*", style:"display:none"});
+  const status = el("span", {class:"muted"});
+  function show(has) {
+    if (has) {
+      preview.src = "/api/dash/icon?ts=" + Date.now();
+      preview.style.display = "";
+      empty.style.display = "none";
+    } else {
+      preview.style.display = "none";
+      empty.style.display = "";
+    }
+  }
+  file.addEventListener("change", () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    status.textContent = "scaling…";
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // scale whatever arrives (any size, any format) to the 64x64 square the game sends
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const ctx = c.getContext("2d");
+        const side = Math.min(img.width, img.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side,
+                      0, 0, 64, 64);
+        fetch("/api/dash/icon", {method:"POST", body: JSON.stringify({image: c.toDataURL("image/png")}),
+                                headers: {"Content-Type": "application/json"}})
+          .then(async r => { if (!r.ok) throw new Error((await r.json()).error); })
+          .then(() => { status.textContent = ""; show(true); toast("Server image saved — shows in the server list"); })
+          .catch(e => { status.textContent = ""; toast(e.message); });
+      };
+      img.onerror = () => { status.textContent = ""; toast("That file is not a picture the browser can read"); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+  fetch("/api/dash/icon").then(r => show(r.ok)).catch(() => show(false));
+  return el("div", {class:"card", style:"margin-bottom:14px"},
+    el("h2", {}, "Server image"),
+    el("p", {class:"muted"}, "Any picture works — any size, any format. It is scaled to the 64\u00d764 icon ",
+      "the game shows in the server list; big images are center-cropped."),
+    el("div", {style:"display:flex; gap:12px; align-items:center; margin-top:10px"},
+      preview, empty,
+      el("div", {style:"display:flex; gap:8px; flex-wrap:wrap"},
+        el("button", {onclick: () => file.click()}, "Choose image…"),
+        el("button", {class:"danger", onclick: async () => {
+          try { await api("/api/dash/icon", {method:"DELETE"}); show(false); toast("Server image removed"); }
+          catch (e) { toast(e.message); }
+        }}, "Remove")),
+      status),
+    file);
 }
 
 function buildTogglesCard() {

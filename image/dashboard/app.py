@@ -13,6 +13,7 @@ One small process in the container that:
 No third-party dependencies: Python 3 stdlib only.
 """
 
+import base64
 import hashlib
 import hmac
 import http.client
@@ -903,7 +904,50 @@ class Handler(BaseHTTPRequestHandler):
             return self.handle_toggles()
         if method == "POST" and path == "/api/dash/memory":
             return self.handle_memory()
+        if path == "/api/dash/icon":
+            return self.handle_icon(method)
         return self.send_error_json(404, "no such dashboard endpoint")
+
+    def handle_icon(self, method):
+        """The per-server image (server-icon.png). Any size picture is accepted: the
+        dashboard scales it to the 64x64 the game shows players before it gets here."""
+        path = os.path.join(server_dir(), "server-icon.png")
+        if method == "GET":
+            try:
+                with open(path, "rb") as f:
+                    data = f.read()
+            except OSError:
+                return self.send_error_json(404, "no server image set")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(data)
+        if method == "POST":
+            params = json.loads(self.read_body(4 * 1024 * 1024) or b"{}")
+            image = str(params.get("image") or "")
+            if image.startswith("data:image/"):
+                image = image.split(",", 1)[-1]
+            try:
+                data = base64.b64decode(image, validate=True)
+            except Exception:  # noqa: BLE001
+                return self.send_error_json(400, "that is not an image we could read")
+            if not data.startswith(b"\x89PNG"):
+                return self.send_error_json(400, "expected a PNG from the image scaler")
+            os.makedirs(server_dir(), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+            return self.send_json({"ok": True})
+        if method == "DELETE":
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            return self.send_json({"ok": True})
+        return self.send_error_json(405, "method not allowed")
 
     # -- multiple servers
 
