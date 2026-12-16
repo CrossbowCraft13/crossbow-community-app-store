@@ -832,9 +832,40 @@ async function renderBackups() {
       try { await api("/api/v1/backups", {method:"POST", body:"{}"}); toast("Backup created"); renderBackups(); }
       catch (e) { toast(e.message); }
     }}, "Back up now");
-    body.replaceChildren(el("div", {style:"margin-bottom:12px"}, btn),
+    body.replaceChildren(buildAutoBackupCard(),
+      el("div", {style:"margin-bottom:12px"}, btn),
       el("table", {}, rows.length ? rows : el("tr", {}, el("td", {class:"muted"}, "No backups yet."))));
-  } catch (e) { body.replaceChildren("The server is not running."); }
+  } catch (e) { body.replaceChildren(buildAutoBackupCard(), "The server is not running."); }
+}
+
+function buildAutoBackupCard() {
+  const ab = state.autobackup || {every: "6h", keep: 12};
+  const off = ab.every === "0" || ab.every === "";
+  const opts = [["off", "Off"], ["30m", "every 30 minutes"], ["1h", "every hour"], ["3h", "every 3 hours"],
+                ["6h", "every 6 hours"], ["12h", "every 12 hours"], ["1d", "every day"]];
+  const sel = el("select", {}, ...opts.map(([v, label]) => {
+    const o = el("option", {value: v}, label);
+    if ((off ? "off" : ab.every) === v) o.selected = true;
+    return o;
+  }));
+  const keep = el("input", {type:"number", min:"1", max:"100", value:String(ab.keep || 12), style:"width:70px"});
+  const save = el("button", {class:"primary", onclick: async () => {
+    try {
+      const r = await api("/api/dash/autobackup", {method:"POST", body: JSON.stringify({
+        every: sel.value === "off" ? "0" : sel.value, keep: Number(keep.value) || 12})});
+      state.autobackup = {every: r.every, keep: r.keep};
+      toast("Auto-backups saved. " + (r.note || (sel.value === "off" ? "Automatic backups are off."
+        : "Backups run " + (opts.find(o => o[0] === sel.value) || [])[1] + ", keeping the last " + r.keep + ".")));
+    } catch (e) { toast(e.message); }
+  }}, "Save");
+  return el("div", {class:"card", style:"margin-bottom:14px"},
+    el("h2", {}, "Automatic backups"),
+    el("p", {class:"muted"}, "While the server runs, the world is zipped into backups/ on this schedule — players stay online during it. ",
+      "Only automatic backups are trimmed; backups made by hand (the button below) are never deleted. Every server keeps its own settings."),
+    el("div", {style:"display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px"},
+      el("label", {style:"margin:0"}, "Backup"), sel,
+      el("label", {style:"margin:0"}, "keep last"), keep,
+      save));
 }
 async function restoreBackup(name) {
   if (!confirm("Restore the world from " + name + "? The game restarts on the backup; the current world is kept in backups/.")) return;

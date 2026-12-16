@@ -701,21 +701,49 @@ def get_low_memory(name=None):
 
 def set_low_memory(low, name=None):
     """Flip [engine].low_memory in server.toml (the config API refuses engine.* changes)."""
+    set_toml_value("engine", "low_memory", "true" if low else "false", name)
+
+
+def set_toml_value(section, key, value_literal, name=None):
+    """Set one key under [section] in server.toml, keeping comments and order
+    (same spirit as horizon's own toml_edit writes)."""
     path = server_toml_path(name)
     with open(path) as f:
         text = f.read()
-    new = re.sub(r"^(\s*low_memory\s*=\s*)(true|false)(\s*(?:#.*)?)$",
-                 lambda m: m.group(1) + ("true" if low else "false") + m.group(3),
-                 text, count=1, flags=re.M | re.I)
-    if new == text and "low_memory" not in text:
-        # no such line yet: add it under [engine]
-        if re.search(r"^\[engine\]", text, re.M):
-            new = re.sub(r"^(\[engine\]\s*)$", r"\1low_memory = %s\n" % str(low).lower(),
+    pattern = re.compile(
+        r"(^\[" + re.escape(section) + r"\][^\n]*\n(?:(?!^\[)[^\n]*\n)*?^\s*"
+        + re.escape(key) + r"\s*=\s*)([^\n#]*?)(\s*(?:#.*)?)$",
+        re.M | re.S)
+    new, n = pattern.subn(lambda m: m.group(1) + value_literal + m.group(3), text, count=1)
+    if n == 0 and key not in text:
+        if re.search(r"^\[" + re.escape(section) + r"\]", text, re.M):
+            new = re.sub(r"^(\[" + re.escape(section) + r"\][^\n]*\n)",
+                         lambda m: m.group(1) + key + " = " + value_literal + "\n",
                          text, count=1, flags=re.M)
         else:
-            new = text.rstrip("\n") + "\n\n[engine]\nlow_memory = %s\n" % str(low).lower()
-    with open(path, "w") as f:
-        f.write(new)
+            new = text.rstrip("\n") + "\n\n[" + section + "]\n" + key + " = " + value_literal + "\n"
+    if new != text:
+        with open(path, "w") as f:
+            f.write(new)
+    return new != text
+
+
+def get_backups_cfg(name=None):
+    """[backups] every / keep from server.toml (the source of truth; Horizon's supervisor
+    reads them each time)."""
+    out = {"every": "0", "keep": 12}
+    try:
+        with open(server_toml_path(name)) as f:
+            text = f.read()
+        m = re.search(r'^\s*every\s*=\s*"?"?([^"\n#]*)"?"?', text, re.M)
+        if m:
+            out["every"] = m.group(1).strip() or "0"
+        m = re.search(r"^\s*keep\s*=\s*(\d+)", text, re.M)
+        if m:
+            out["keep"] = int(m.group(1))
+    except OSError:
+        pass
+    return out
 
 
 # ------------------------------------------------------------------- motd codes
@@ -904,6 +932,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.handle_toggles()
         if method == "POST" and path == "/api/dash/memory":
             return self.handle_memory()
+        if method == "POST" and path == "/api/dash/autobackup":
+            return self.handle_autobackup()
         if path == "/api/dash/icon":
             return self.handle_icon(method)
         return self.send_error_json(404, "no such dashboard endpoint")
@@ -1092,6 +1122,26 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"ok": True, "mode": mode,
                                "note": "applies at the next server restart"})
 
+    def handle_autobackup(self):
+        params = json.loads(self.read_body() or b"{}")
+        every = str(params.get("every") or "0").strip().lower()
+        if every != "0" and not re.fullmatch(r"[0-9]+[mhd]", every):
+            return self.send_error_json(400, "interval looks wrong — use e.g. 30m, 6h or 1d")
+        try:
+            keep = max(1, min(int(params.get("keep") or 12), 100))
+        except (TypeError, ValueError):
+            keep = 12
+        # prefer the config API (applies at once); fall back to a direct file write
+        status, _, _, _ = self.api_call("PATCH", "/api/v1/config",
+                                        json.dumps({"changes": {
+                                            "backups.every": every,
+                                            "backups.keep": keep}}).encode())
+        if status != 200 or every not in get_backups_cfg():
+            set_toml_value("backups", "every", '"%s"' % every)
+            set_toml_value("backups", "keep", str(keep))
+        return self.send_json({"ok": True, "every": every, "keep": keep,
+                               "note": "" if status == 200 else "applies at the next server restart"})
+
     def dash_state(self):
         with STATE_LOCK:
             init = dict(STATE["init"])
@@ -1113,6 +1163,7 @@ class Handler(BaseHTTPRequestHandler):
             "rules": game_rule_defaults,
             "memory_mode": "low" if get_low_memory() else "auto",
             "servers": self.server_rows(),
+            "autobackup": get_backups_cfg(),
         }
         with STATE_LOCK:
             state["import"] = dict(STATE["import"])
