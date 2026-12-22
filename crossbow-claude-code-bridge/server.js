@@ -206,6 +206,8 @@ section{border:1px solid #e5e5e5;border-radius:12px;padding:16px 20px;margin:16p
 <section>
 <strong>Connect your Claude account</strong>
 <p>One click — sign in with your Claude account and this bridge is connected.</p>
+${API_KEY ? `<label style="font-size:14px">This app is protected by a password (shown in the umbrel app page). Enter it once to unlock the buttons:</label>
+<input id="key" type="password" placeholder="App password" style="max-width:420px">` : ""}
 <button style="max-width:280px" onclick="login(event)">Log in with Claude</button>
 <p id="codeStep" style="display:none">
 After signing in, Claude shows you a code (or a URL containing one). Paste it here:<br>
@@ -217,7 +219,6 @@ After signing in, Claude shows you a code (or a URL containing one). Paste it he
 <form onsubmit="save(event)">
 <select id="mode" onchange="ph()"><option value="oauth">Claude Code OAuth token</option><option value="api-key">Anthropic API key</option></select>
 <input id="token" type="password" placeholder="sk-ant-... / Claude OAuth token" required>
-${API_KEY ? `<input id="key" type="password" placeholder="App password (required)" required>` : ""}
 <button>Save &amp; connect</button>
 </form>
 </details>
@@ -229,11 +230,11 @@ ${API_KEY ? `<input id="key" type="password" placeholder="App password (required
 ${API_KEY ? `<p>Requests must send header <code>x-api-key: &lt;app password&gt;</code></p>` : ""}
 </details>
 <script>
-const hdr=${API_KEY ? `{}}'x-api-key':document.getElementById('key').value}` : `{}}`};
-async function login(e){e.preventDefault();msg.textContent='Opening Claude...';const r=await fetch('/oauth/start',{method:'POST',headers:hdr});const j=await r.json();if(j.error){msg.textContent='Error: '+j.error;return}window.open(j.authorizeUrl,'_blank');msg.innerHTML='If the Claude login did not open, <a href="'+j.authorizeUrl+'" target="_blank" rel="noopener">click here to sign in</a>.';document.getElementById('codeStep').style.display='block'}
-async function finish(e){e.preventDefault();const r=await fetch('/oauth/finish',{method:'POST',headers:{...hdr,'Content-Type':'application/json'},body:JSON.stringify({code:code.value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Connected! This bridge can now answer queries.'}
-async function save(e){e.preventDefault();const r=await fetch('/setup',{method:'POST',headers:{...hdr,'Content-Type':'application/json'},body:JSON.stringify({mode:mode.value,token:token.value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.'}
-function ph(){token.placeholder=mode.value==='oauth'?'Claude OAuth token':'sk-ant-...'}
+function hdrs(){const h={'Content-Type':'application/json'};const k=document.getElementById('key');if(k&&k.value)h['x-api-key']=k.value;return h}
+async function login(e){e.preventDefault();msg.textContent='Opening Claude...';const r=await fetch('/oauth/start',{method:'POST',headers:hdrs()});const j=await r.json();if(j.error){msg.textContent='Error: '+j.error;return}window.open(j.authorizeUrl,'_blank','noopener');msg.innerHTML='If the Claude login did not open, <a href="'+j.authorizeUrl+'" target="_blank" rel="noopener">click here to sign in</a>.';document.getElementById('codeStep').style.display='block'}
+async function finish(e){e.preventDefault();msg.textContent='Connecting...';const r=await fetch('/oauth/finish',{method:'POST',headers:hdrs(),body:JSON.stringify({code:document.getElementById('code').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Connected! This bridge can now answer queries.';if(!j.error)msg.innerHTML='<span class="badge ok">connected</span> — you can close this page and start calling the API.'}
+async function save(e){e.preventDefault();msg.textContent='Saving...';const r=await fetch('/setup',{method:'POST',headers:hdrs(),body:JSON.stringify({mode:document.getElementById('mode').value,token:document.getElementById('token').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.'}
+function ph(){const m=document.getElementById('mode');document.getElementById('token').placeholder=m.value==='oauth'?'Claude OAuth token':'sk-ant-...'}
 </script></body></html>`);
 });
 
