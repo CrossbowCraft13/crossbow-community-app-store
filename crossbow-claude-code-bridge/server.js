@@ -15,6 +15,7 @@
  */
 
 import express from "express";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
@@ -36,22 +37,140 @@ app.use(express.json({ limit: "10mb" }));
 // Credentials (used when no ~/.claude login is mounted, e.g. on umbrel)
 // ---------------------------------------------------------------------------
 
+// Claude Code's own public OAuth client. This is the same PKCE flow that
+// `claude setup-token` drives — we just drive it from the setup page.
+const OAUTH = {
+  clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+  authorizeUrl: "https://claude.ai/oauth/authorize",
+  tokenUrl: "https://console.anthropic.com/v1/oauth/token",
+  redirectUri: "https://console.anthropic.com/oauth/code/callback",
+  scope: "user:profile user:inference user:sessions:claude_code",
+};
+
+let pendingOAuth = null; // { state, verifier, expiresAt }
+let refreshTimer = null;
+
+const b64url = (buf) => buf.toString("base64url");
+
+/** Build the Claude login URL (PKCE S256). */
+function beginOAuth() {
+  const verifier = b64url(crypto.randomBytes(32));
+  const state = b64url(crypto.randomBytes(16));
+  const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
+  pendingOAuth = { state, verifier, expiresAt: Date.now() + 10 * 60 * 1000 };
+  const params = new URLSearchParams({
+    client_id: OAUTH.clientId,
+    redirect_uri: OAUTH.redirectUri,
+    response_type: "code",
+    scope: OAUTH.scope,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state,
+  });
+  return `${OAUTH.authorizeUrl}?${params}`;
+}
+
+/** Exchange an authorization code for tokens and store them. */
+async function completeOAuth(code) {
+  if (!pendingOAuth || Date.now() > pendingOAuth.expiresAt) {
+    throw new Error("login expired — click the button again");
+  }
+  // The console callback page shows the code as "<code>#<state>"; accept both forms.
+  const cleanCode = String(code).trim().split("#")[0];
+  const res = await fetch(OAUTH.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: cleanCode,
+      client_id: OAUTH.clientId,
+      redirect_uri: OAUTH.redirectUri,
+      code_verifier: pendingOAuth.verifier,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    const detail = data.error_description || (typeof data.error === "string" ? data.error : JSON.stringify(data.error)) || `token exchange failed (HTTP ${res.status})`;
+    throw new Error(detail);
+  }
+  pendingOAuth = null;
+  const auth = {
+    mode: "oauth",
+    token: data.access_token,
+    refreshToken: data.refresh_token || null,
+    expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : null,
+  };
+  saveAuth(auth);
+  applyAuth();
+  scheduleTokenRefresh(auth);
+  return auth;
+}
+
+/** Keep the access token fresh using the refresh token. */
+async function refreshAccessToken(auth) {
+  if (!auth.refreshToken) return;
+  const res = await fetch(OAUTH.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: auth.refreshToken,
+      client_id: OAUTH.clientId,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    console.error("auth: token refresh failed:", data.error_description || data.error || res.status);
+    return;
+  }
+  const updated = {
+    ...auth,
+    token: data.access_token,
+    refreshToken: data.refresh_token || auth.refreshToken,
+    expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : null,
+  };
+  saveAuth(updated);
+  applyAuth();
+  console.log("auth: OAuth token refreshed");
+  scheduleTokenRefresh(updated);
+}
+
+function scheduleTokenRefresh(auth) {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  if (!auth?.refreshToken || !auth?.expiresAt) return;
+  const delayMs = Math.max(auth.expiresAt - Date.now() - 10 * 60 * 1000, 60 * 1000);
+  refreshTimer = setTimeout(() => {
+    refreshAccessToken(readAuth()).catch((err) => console.error("auth: refresh error:", err.message));
+  }, delayMs);
+  // Don't hold the process open just for the timer.
+  refreshTimer.unref?.();
+}
+
+function saveAuth(auth) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(AUTH_FILE, JSON.stringify(auth, null, 2), { mode: 0o600 });
+}
+
+function readAuth() {
+  try {
+    return JSON.parse(fs.readFileSync(AUTH_FILE, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 /** Apply stored credentials to the process env so the SDK picks them up. */
 function applyAuth() {
-  try {
-    if (!fs.existsSync(AUTH_FILE)) return;
-    const auth = JSON.parse(fs.readFileSync(AUTH_FILE, "utf8"));
-    if (auth.mode === "oauth" && auth.token) {
-      process.env.CLAUDE_CODE_OAUTH_TOKEN = auth.token;
-      delete process.env.ANTHROPIC_API_KEY;
-      console.log("auth: using stored Claude OAuth token");
-    } else if (auth.mode === "api-key" && auth.token) {
-      process.env.ANTHROPIC_API_KEY = auth.token;
-      delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
-      console.log("auth: using stored Anthropic API key");
-    }
-  } catch (err) {
-    console.error("auth: failed to load credentials:", err.message);
+  const auth = readAuth();
+  if (!auth) return;
+  if (auth.mode === "oauth" && auth.token) {
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = auth.token;
+    delete process.env.ANTHROPIC_API_KEY;
+    console.log("auth: using stored Claude OAuth token");
+  } else if (auth.mode === "api-key" && auth.token) {
+    process.env.ANTHROPIC_API_KEY = auth.token;
+    delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    console.log("auth: using stored Anthropic API key");
   }
 }
 
@@ -61,10 +180,11 @@ function authStatus() {
   }
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return { configured: true, source: "CLAUDE_CODE_OAUTH_TOKEN env" };
   if (process.env.ANTHROPIC_API_KEY) return { configured: true, source: "ANTHROPIC_API_KEY env" };
-  try {
-    const auth = JSON.parse(fs.readFileSync(AUTH_FILE, "utf8"));
-    if (auth.token) return { configured: true, source: auth.mode === "oauth" ? "saved Claude OAuth token" : "saved Anthropic API key" };
-  } catch {}
+  const auth = readAuth();
+  if (auth?.token) {
+    const source = auth.mode === "oauth" ? "saved Claude OAuth login" : "saved Anthropic API key";
+    return { configured: true, source: auth.expiresAt ? `${source} (auto-renews)` : source };
+  }
   return { configured: false, source: null };
 }
 
@@ -85,14 +205,22 @@ section{border:1px solid #e5e5e5;border-radius:12px;padding:16px 20px;margin:16p
 <p>Status: <span class="badge ${status.configured ? "ok" : "no"}">${status.configured ? "connected — " + status.source : "not connected"}</span></p>
 <section>
 <strong>Connect your Claude account</strong>
-<p>Paste a Claude Code OAuth token (from <code>claude setup-token</code>) or an Anthropic API key. Stored at <code>${AUTH_FILE}</code> inside the app's data volume.</p>
+<p>One click — sign in with your Claude account and this bridge is connected.</p>
+<button style="max-width:280px" onclick="login(event)">Log in with Claude</button>
+<p id="codeStep" style="display:none">
+After signing in, Claude shows you a code (or a URL containing one). Paste it here:<br>
+<input id="code" placeholder="paste the code from Claude" style="max-width:420px">
+<button onclick="finish(event)">Finish</button>
+</p>
+<p id="msg"></p>
+<details><summary>Or connect manually</summary>
 <form onsubmit="save(event)">
 <select id="mode" onchange="ph()"><option value="oauth">Claude Code OAuth token</option><option value="api-key">Anthropic API key</option></select>
 <input id="token" type="password" placeholder="sk-ant-... / Claude OAuth token" required>
 ${API_KEY ? `<input id="key" type="password" placeholder="App password (required)" required>` : ""}
 <button>Save &amp; connect</button>
 </form>
-<p id="msg"></p>
+</details>
 </section>
 <details><summary>API usage</summary>
 <p><code>POST /query</code> with <code>{"prompt":"..."}</code> — returns <code>{ result, sessionId, usage, totalCostUsd }</code>.<br>
@@ -101,19 +229,21 @@ ${API_KEY ? `<input id="key" type="password" placeholder="App password (required
 ${API_KEY ? `<p>Requests must send header <code>x-api-key: &lt;app password&gt;</code></p>` : ""}
 </details>
 <script>
-async function save(e){e.preventDefault();const r=await fetch('/setup',{method:'POST',headers:{'Content-Type':'application/json'${API_KEY ? ",'x-api-key':document.getElementById('key').value" : ""}},body:JSON.stringify({mode:mode.value,token:token.value})});const j=await r.json();document.getElementById('msg').textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.'}
+const hdr=${API_KEY ? `{}}'x-api-key':document.getElementById('key').value}` : `{}}`};
+async function login(e){e.preventDefault();msg.textContent='Opening Claude...';const r=await fetch('/oauth/start',{method:'POST',headers:hdr});const j=await r.json();if(j.error){msg.textContent='Error: '+j.error;return}window.open(j.authorizeUrl,'_blank');msg.innerHTML='If the Claude login did not open, <a href="'+j.authorizeUrl+'" target="_blank" rel="noopener">click here to sign in</a>.';document.getElementById('codeStep').style.display='block'}
+async function finish(e){e.preventDefault();const r=await fetch('/oauth/finish',{method:'POST',headers:{...hdr,'Content-Type':'application/json'},body:JSON.stringify({code:code.value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Connected! This bridge can now answer queries.'}
+async function save(e){e.preventDefault();const r=await fetch('/setup',{method:'POST',headers:{...hdr,'Content-Type':'application/json'},body:JSON.stringify({mode:mode.value,token:token.value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.'}
 function ph(){token.placeholder=mode.value==='oauth'?'Claude OAuth token':'sk-ant-...'}
 </script></body></html>`);
 });
 
-/** Save credentials from the setup page. */
+/** Save credentials from the setup page (manual fallback). */
 app.post("/setup", async (req, res) => {
   try {
     const { mode, token } = req.body || {};
     if (!token || typeof token !== "string") throw new Error("missing token");
     if (!['oauth', 'api-key'].includes(mode)) throw new Error('mode must be "oauth" or "api-key"');
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(AUTH_FILE, JSON.stringify({ mode, token }, null, 2), { mode: 0o600 });
+    saveAuth({ mode, token, refreshToken: null, expiresAt: null });
     applyAuth();
     const status = authStatus();
     res.json({ ok: true, configured: status.configured, source: status.source });
@@ -122,7 +252,25 @@ app.post("/setup", async (req, res) => {
   }
 });
 
+/** Begin the OAuth login: returns the Claude sign-in URL. */
+app.post("/oauth/start", checkAuth, (_req, res) => {
+  res.json({ authorizeUrl: beginOAuth() });
+});
+
+/** Complete the OAuth login with the code from Claude's console page. */
+app.post("/oauth/finish", checkAuth, async (req, res) => {
+  try {
+    const { code } = req.body || {};
+    if (!code || typeof code !== "string") throw new Error("missing code — paste the code Claude showed you");
+    const auth = await completeOAuth(code);
+    res.json({ ok: true, configured: true, source: "saved Claude OAuth login (auto-renews)" });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 applyAuth();
+scheduleTokenRefresh(readAuth());
 
 // ---------------------------------------------------------------------------
 // Helpers
