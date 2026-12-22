@@ -4,7 +4,7 @@ name: Claude Code Bridge
 tagline: Use your Claude Code account from any app via a local API
 icon: https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-claude-code-bridge/icon.svg
 category: Development
-version: "1.1.1"
+version: "1.2.0"
 port: 8080
 description: >-
   Connects your Claude Code account and exposes it as a local HTTP endpoint that
@@ -43,8 +43,8 @@ gallery:
   - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-claude-code-bridge/screenshots/2.png
   - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-claude-code-bridge/screenshots/3.png
 releaseNotes: >-
-  One-click "Log in with Claude" OAuth flow with automatic token renewal; fixed setup page button. Also: query and streaming endpoints, session resumption, setup UI
-  for Claude account credentials, and app-password authentication.
+  One-click "Log in with Claude" sign-in (no token hunting), automatic token
+  renewal, and a self-service API key you choose in the app's UI.
 dependencies: []
 path: ""
 defaultUsername: ""

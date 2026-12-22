@@ -26,9 +26,9 @@ const DATA_DIR = process.env.DATA_DIR || (fs.existsSync("/data") ? "/data" : pat
 const AUTH_FILE = path.join(DATA_DIR, "auth.json");
 const DEFAULT_CWD = process.env.WORKSPACE_ROOT || (fs.existsSync("/workspace") ? "/workspace" : process.cwd());
 const DEFAULT_PERMISSION_MODE = process.env.PERMISSION_MODE || "acceptEdits";
-// Optional shared secret: if set (or if umbrel provides APP_PASSWORD), callers
-// must send it as `x-api-key` header or `Authorization: Bearer <key>`.
-const API_KEY = process.env.API_KEY || process.env.APP_PASSWORD || "";
+// Optional API key for callers. Set via the setup page (stored in auth.json)
+// or the API_KEY env var. If neither is set, the API is open (local/LAN use).
+const API_KEY = process.env.API_KEY || "";
 
 const app = express();
 app.use(express.json({ limit: "10mb" }));
@@ -193,6 +193,7 @@ app.use(express.urlencoded({ extended: false }));
 /** Minimal setup/status page (handy where there is no shell access, e.g. umbrel). */
 app.get("/", (_req, res) => {
   const status = authStatus();
+  const apiKeySet = callerApiKey();
   res.type("html").send(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Claude Code Bridge</title>
@@ -206,8 +207,6 @@ section{border:1px solid #e5e5e5;border-radius:12px;padding:16px 20px;margin:16p
 <section>
 <strong>Connect your Claude account</strong>
 <p>One click — sign in with your Claude account and this bridge is connected.</p>
-${API_KEY ? `<label style="font-size:14px">This app is protected by a password (shown in the umbrel app page). Enter it once to unlock the buttons:</label>
-<input id="key" type="password" placeholder="App password" style="max-width:420px">` : ""}
 <button style="max-width:280px" onclick="login(event)">Log in with Claude</button>
 <p id="codeStep" style="display:none">
 After signing in, Claude shows you a code (or a URL containing one). Paste it here:<br>
@@ -223,19 +222,45 @@ After signing in, Claude shows you a code (or a URL containing one). Paste it he
 </form>
 </details>
 </section>
+<section>
+<strong>API access</strong>
+<p>Apps that call this bridge ${apiKeySet ? `must send this key as <code>x-api-key</code>:</p><p><code id="curKey" style="user-select:all">${apiKeySet}</code></p>
+<details><summary>Change or remove the key</summary>` : `currently need no key. Recommended: set one so only your apps can use your account.</p>`}
+<form onsubmit="setKey(event)">
+<input id="newKey" type="text" placeholder="choose an API key for your apps">
+<button>Save key</button>
+</form>
+<p style="font-size:13px;color:#666">Leave empty and save to disable the key requirement.</p>
+${apiKeySet ? "</details>" : ""}
+</section>
 <details><summary>API usage</summary>
 <p><code>POST /query</code> with <code>{"prompt":"..."}</code> — returns <code>{ result, sessionId, usage, totalCostUsd }</code>.<br>
 <code>POST /query/stream</code> — same, streamed as Server-Sent Events.<br>
 <code>GET /health</code> — liveness.</p>
-${API_KEY ? `<p>Requests must send header <code>x-api-key: &lt;app password&gt;</code></p>` : ""}
+${API_KEY ? `<p>Requests must send header <code>x-api-key</code> (set via the API_KEY env var).</p>` : `<p>Callers must send header <code>x-api-key: &lt;your key&gt;</code> if you set one above.</p>`}
 </details>
 <script>
-function hdrs(){const h={'Content-Type':'application/json'};const k=document.getElementById('key');if(k&&k.value)h['x-api-key']=k.value;return h}
-async function login(e){e.preventDefault();msg.textContent='Opening Claude...';const r=await fetch('/oauth/start',{method:'POST',headers:hdrs()});const j=await r.json();if(j.error){msg.textContent='Error: '+j.error;return}window.open(j.authorizeUrl,'_blank','noopener');msg.innerHTML='If the Claude login did not open, <a href="'+j.authorizeUrl+'" target="_blank" rel="noopener">click here to sign in</a>.';document.getElementById('codeStep').style.display='block'}
-async function finish(e){e.preventDefault();msg.textContent='Connecting...';const r=await fetch('/oauth/finish',{method:'POST',headers:hdrs(),body:JSON.stringify({code:document.getElementById('code').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Connected! This bridge can now answer queries.';if(!j.error)msg.innerHTML='<span class="badge ok">connected</span> — you can close this page and start calling the API.'}
-async function save(e){e.preventDefault();msg.textContent='Saving...';const r=await fetch('/setup',{method:'POST',headers:hdrs(),body:JSON.stringify({mode:document.getElementById('mode').value,token:document.getElementById('token').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.'}
+function jsonHeaders(){return {'Content-Type':'application/json'}}
+async function login(e){e.preventDefault();msg.textContent='Opening Claude...';const r=await fetch('/oauth/start',{method:'POST'});const j=await r.json();if(j.error){msg.textContent='Error: '+j.error;return}window.open(j.authorizeUrl,'_blank','noopener');msg.innerHTML='If the Claude login did not open, <a href="'+j.authorizeUrl+'" target="_blank" rel="noopener">click here to sign in</a>.';document.getElementById('codeStep').style.display='block'}
+async function finish(e){e.preventDefault();msg.textContent='Connecting...';const r=await fetch('/oauth/finish',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({code:document.getElementById('code').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Connected! This bridge can now answer queries.';if(!j.error)msg.innerHTML='<span class="badge ok">connected</span> — you can close this page and start calling the API.'}
+async function save(e){e.preventDefault();msg.textContent='Saving...';const r=await fetch('/setup',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({mode:document.getElementById('mode').value,token:document.getElementById('token').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'Saved. Bridge is connected.';if(!j.error)location.reload()}
+async function setKey(e){e.preventDefault();msg.textContent='Saving key...';const r=await fetch('/apikey',{method:'POST',headers:jsonHeaders(),body:JSON.stringify({key:document.getElementById('newKey').value})});const j=await r.json();msg.textContent=j.error?('Error: '+j.error):'API key updated.';if(!j.error)location.reload()}
 function ph(){const m=document.getElementById('mode');document.getElementById('token').placeholder=m.value==='oauth'?'Claude OAuth token':'sk-ant-...'}
 </script></body></html>`);
+});
+
+/** Set or clear the API key that callers must present. */
+app.post("/apikey", async (req, res) => {
+  try {
+    const { key } = req.body || {};
+    if (key != null && typeof key !== "string") throw new Error("invalid key");
+    const auth = readAuth() || { mode: null, token: null };
+    auth.apiKey = key && key.trim() ? key.trim() : null;
+    saveAuth(auth);
+    res.json({ ok: true, keyRequired: Boolean(callerApiKey()) });
+  } catch (err) {
+    sendError(res, err);
+  }
 });
 
 /** Save credentials from the setup page (manual fallback). */
@@ -277,13 +302,21 @@ scheduleTokenRefresh(readAuth());
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Simple API-key guard (no-op unless API_KEY env var is set). */
+/** The API key callers must present (env override, else the one set in the UI). */
+function callerApiKey() {
+  if (API_KEY) return API_KEY;
+  const auth = readAuth();
+  return auth?.apiKey || "";
+}
+
+/** Simple API-key guard (no-op unless a key has been set). */
 function checkAuth(req, res, next) {
-  if (!API_KEY) return next();
+  const expected = callerApiKey();
+  if (!expected) return next();
   const provided =
     req.header("x-api-key") ||
     (req.header("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (provided === API_KEY) return next();
+  if (provided === expected) return next();
   return res.status(401).json({ error: "unauthorized: missing or invalid API key" });
 }
 
