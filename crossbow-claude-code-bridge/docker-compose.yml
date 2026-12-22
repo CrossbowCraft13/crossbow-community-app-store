@@ -10,7 +10,7 @@ services:
 
   server:
     build: .
-    image: crossbow-claude-code-bridge:1.0.0
+    image: ghcr.io/crossbowcraft13/crossbow-claude-code-bridge:1.0.0
     user: "1000:1000"
     init: true
     restart: on-failure
