@@ -76,13 +76,15 @@ async function completeOAuth(code) {
     throw new Error("login expired — click the button again");
   }
   // The console callback page shows the code as "<code>#<state>"; accept both forms.
-  const cleanCode = String(code).trim().split("#")[0];
+  const [cleanCode, pastedState] = String(code).trim().split("#");
+  // Anthropic's token endpoint requires JSON (not form-encoded) and a state field.
   const res = await fetch(OAUTH.tokenUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
       grant_type: "authorization_code",
       code: cleanCode,
+      state: pastedState || pendingOAuth.state,
       client_id: OAUTH.clientId,
       redirect_uri: OAUTH.redirectUri,
       code_verifier: pendingOAuth.verifier,
@@ -111,8 +113,8 @@ async function refreshAccessToken(auth) {
   if (!auth.refreshToken) return;
   const res = await fetch(OAUTH.tokenUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
       grant_type: "refresh_token",
       refresh_token: auth.refreshToken,
       client_id: OAUTH.clientId,
@@ -210,7 +212,7 @@ section{border:1px solid #e5e5e5;border-radius:12px;padding:16px 20px;margin:16p
 <button style="max-width:280px" onclick="login(event)">Log in with Claude</button>
 <p id="codeStep" style="display:none">
 After signing in, Claude shows you a code (or a URL containing one). Paste it here:<br>
-<input id="code" placeholder="paste the code from Claude" style="max-width:420px">
+<input id="code" placeholder="paste the full code (including anything after #)" style="max-width:420px">
 <button onclick="finish(event)">Finish</button>
 </p>
 <p id="msg"></p>

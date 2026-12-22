@@ -4,7 +4,7 @@ name: Claude Code Bridge
 tagline: Use your Claude Code account from any app via a local API
 icon: https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-claude-code-bridge/icon.svg
 category: Development
-version: "1.2.0"
+version: "1.2.1"
 port: 8080
 description: >-
   Connects your Claude Code account and exposes it as a local HTTP endpoint that

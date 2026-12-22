@@ -31,5 +31,5 @@ jobs:
           context: crossbow-claude-code-bridge
           push: true
           tags: |
-            ghcr.io/crossbowcraft13/crossbow-claude-code-bridge:1.2.0
+            ghcr.io/crossbowcraft13/crossbow-claude-code-bridge:1.2.1
             ghcr.io/crossbowcraft13/crossbow-claude-code-bridge:latest
