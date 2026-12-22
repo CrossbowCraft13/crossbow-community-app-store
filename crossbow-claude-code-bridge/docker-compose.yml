@@ -9,7 +9,6 @@ services:
       APP_PORT: 8080
 
   server:
-    build: .
     image: ghcr.io/crossbowcraft13/crossbow-claude-code-bridge:1.0.0
     user: "1000:1000"
     init: true
