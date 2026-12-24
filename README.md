@@ -6,6 +6,8 @@ A community app store for [umbrelOS](https://umbrel.com). Currently ships:
   26.3 server powered by [Horizon](https://playhorizon.dev/) (Minecraft rewritten in Rust), with
   a built-in web dashboard: setup wizard, prepared game-file import, live metrics, console,
   player moderation, backups and settings.
+- **Vesper VPN** (`crossbow-vesper`) — routes the traffic of umbrelOS and all its apps through
+  [Vesper](https://github.com/HM-dev3/Vesper), with its normal interface as the web page.
 
 ## Add this store to umbrelOS
 
@@ -13,9 +15,9 @@ A community app store for [umbrelOS](https://umbrel.com). Currently ships:
 2. Click the **three dots** (top-right) → **Community App Stores**.
 3. Paste this repository's URL:
    `https://github.com/CrossbowCraft13/crossbow-community-app-store`
-4. Click **Add**, then open the Crossbow store and install **Horizon Minecraft Server**.
+4. Click **Add**, then open the Crossbow store and install the app you want.
 
-## After installing
+## Horizon Minecraft Server
 
 The app opens into a short setup wizard: accept the Minecraft EULA, name your world, and press
 **Create server**. That's it — the dashboard then downloads Minecraft's public game files from
@@ -65,7 +67,33 @@ download-and-prepare, `HORIZON_MC_VERSION` pins a Minecraft version (default `26
 The downloaded Minecraft install (~1.5 GB, in the app's data folder) is kept so later
 preparations are incremental; the prepared game files land next to it.
 
-## Updating the app
+## Vesper VPN
+
+Open the app, finish the short introduction, then press the power button. While it says
+**Protected**, everything your Umbrel and its apps send to the internet goes through the VPN.
+App dashboards and your local network keep working.
+
+- **Stay connected after a restart:** Settings → umbrelOS → *Connect when the Umbrel starts*.
+- **No traffic outside the tunnel, ever:** Customize → *Kill switch*. If no server can be reached,
+  the Umbrel stays offline until you disconnect or a server answers.
+- **An app needs your home IP address:** Customize → *App bypass*.
+- **Only some devices or apps should use the VPN:** Settings → *Proxy only*, then use
+  `<your-umbrel>:17890` as HTTP or SOCKS5 proxy.
+
+The free servers are run by strangers, who can see which sites you connect to. Prefer your own
+server or Cloudflare WARP for anything sensitive. The app needs network administration rights and
+read access to Docker, because it changes the routing of the whole machine.
+
+How it is built: [vesper/README.md](vesper/README.md).
+
+## Updating Vesper
+
+GitHub Actions builds the image from `vesper/`. Bump `version` in `crossbow-vesper/umbrel-app.yml`,
+push, then put the new version and digest
+(`docker buildx imagetools inspect ghcr.io/crossbowcraft13/vesper:<version>`) into both `image:`
+lines of `crossbow-vesper/docker-compose.yml`.
+
+## Updating the app (Horizon)
 
 The image is built automatically by GitHub Actions from `image/`. To ship a newer Horizon
 release:
@@ -82,8 +110,11 @@ release:
 ```
 umbrel-app-store.yml            store id and name
 crossbow-horizon-server/        the app package (manifest, compose, icon, screenshots)
+crossbow-vesper/                the Vesper app package
+vesper/                         Dockerfile, patch and new files for the Vesper image
 image/                          Dockerfile + dashboard served by the image
 .github/workflows/docker.yml    builds and publishes ghcr.io/crossbowcraft13/horizon-server
+.github/workflows/vesper.yml    builds and publishes ghcr.io/crossbowcraft13/vesper
 ```
 
 ## Disclaimer

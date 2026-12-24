@@ -1,0 +1,57 @@
+manifestVersion: 1
+id: crossbow-vesper
+storage:
+  dataRoot: data
+category: networking
+name: Vesper VPN
+version: "1.1.0"
+tagline: Send your whole Umbrel through a VPN
+description: >-
+  Vesper routes the internet traffic of umbrelOS and all of its apps through an encrypted
+  tunnel. Pick the fastest free server, a country, Cloudflare WARP, both in a row, or your own
+  server. Your local network and your app dashboards stay reachable as usual.
+
+
+  You get Vesper's normal interface, adapted to run on an Umbrel:
+
+
+  - Kill switch: blocks internet traffic whenever the tunnel is down
+
+  - App bypass: keep chosen Umbrel apps off the VPN
+
+  - App firewall: block an app from the internet or from your local network
+
+  - DNS Shield: encrypted DNS with ad and tracker blocking, with or without the VPN
+
+  - Private servers: import by link or QR code
+
+  - Proxy mode: leave the Umbrel alone and offer an HTTP/SOCKS5 proxy on port 17890
+
+
+  Good to know: the free servers are run by strangers. They cannot read encrypted (HTTPS)
+  traffic, but they do see which sites you connect to. Use your own server or WARP for anything
+  sensitive. While connected, services that need your home IP address, such as port forwarding,
+  may need the app bypass. Apps that use the host network cannot be bypassed or blocked one by
+  one.
+
+
+  To change the routing of the whole machine, this app runs with network administration rights
+  and reads the list of running apps from Docker.
+releaseNotes: >-
+  First release for umbrelOS, based on Vesper 1.1.0.
+
+developer: HM-dev3
+website: https://github.com/HM-dev3/Vesper
+dependencies: []
+repo: https://github.com/HM-dev3/Vesper
+support: https://github.com/CrossbowCraft13/crossbow-community-app-store/issues
+port: 7373
+gallery:
+  - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-vesper/screenshots/1.png
+  - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-vesper/screenshots/2.png
+  - https://raw.githubusercontent.com/CrossbowCraft13/crossbow-community-app-store/master/crossbow-vesper/screenshots/3.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: CrossbowCraft13
+submission: https://github.com/CrossbowCraft13/crossbow-community-app-store

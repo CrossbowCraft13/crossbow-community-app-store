@@ -1,0 +1,2484 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index dbc437a..2b526ac 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -211,6 +211,54 @@ version = "1.5.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+ 
++[[package]]
++name = "axum"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
++dependencies = [
++ "axum-core",
++ "bytes",
++ "futures-util",
++ "http",
++ "http-body",
++ "http-body-util",
++ "hyper",
++ "hyper-util",
++ "itoa",
++ "matchit",
++ "memchr",
++ "mime",
++ "percent-encoding",
++ "pin-project-lite",
++ "serde_core",
++ "serde_json",
++ "serde_path_to_error",
++ "sync_wrapper",
++ "tokio",
++ "tower",
++ "tower-layer",
++ "tower-service",
++]
++
++[[package]]
++name = "axum-core"
++version = "0.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "http",
++ "http-body",
++ "http-body-util",
++ "mime",
++ "pin-project-lite",
++ "sync_wrapper",
++ "tower-layer",
++ "tower-service",
++]
++
+ [[package]]
+ name = "backtrace"
+ version = "0.3.77"
+@@ -1186,12 +1234,24 @@ dependencies = [
+  "pin-project-lite",
+ ]
+ 
++[[package]]
++name = "http-range-header"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
++
+ [[package]]
+ name = "httparse"
+ version = "1.10.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+ 
++[[package]]
++name = "httpdate"
++version = "1.0.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
++
+ [[package]]
+ name = "hyper"
+ version = "1.12.0"
+@@ -1206,6 +1266,7 @@ dependencies = [
+  "http",
+  "http-body",
+  "httparse",
++ "httpdate",
+  "itoa",
+  "pin-project-lite",
+  "smallvec",
+@@ -1577,6 +1638,12 @@ dependencies = [
+  "regex-automata",
+ ]
+ 
++[[package]]
++name = "matchit"
++version = "0.8.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
++
+ [[package]]
+ name = "maxminddb"
+ version = "0.26.0"
+@@ -1606,6 +1673,22 @@ version = "2.8.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+ 
++[[package]]
++name = "mime"
++version = "0.3.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
++
++[[package]]
++name = "mime_guess"
++version = "2.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
++dependencies = [
++ "mime",
++ "unicase",
++]
++
+ [[package]]
+ name = "miniz_oxide"
+ version = "0.8.9"
+@@ -2345,6 +2428,17 @@ dependencies = [
+  "zmij",
+ ]
+ 
++[[package]]
++name = "serde_path_to_error"
++version = "0.1.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
++dependencies = [
++ "itoa",
++ "serde",
++ "serde_core",
++]
++
+ [[package]]
+ name = "serde_spanned"
+ version = "0.6.9"
+@@ -2732,6 +2826,11 @@ dependencies = [
+  "http",
+  "http-body",
+  "http-body-util",
++ "http-range-header",
++ "httpdate",
++ "mime",
++ "mime_guess",
++ "percent-encoding",
+  "pin-project-lite",
+  "tokio",
+  "tokio-util",
+@@ -2826,6 +2925,12 @@ version = "1.20.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+ 
++[[package]]
++name = "unicase"
++version = "2.10.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
++
+ [[package]]
+ name = "unicode-ident"
+ version = "1.0.27"
+@@ -2914,6 +3019,25 @@ version = "0.9.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+ 
++[[package]]
++name = "vesper_server"
++version = "1.0.0"
++dependencies = [
++ "anyhow",
++ "axum",
++ "base64 0.22.1",
++ "http-body-util",
++ "hyper",
++ "hyper-util",
++ "libc",
++ "reqwest",
++ "serde",
++ "serde_json",
++ "tokio",
++ "tower-http",
++ "vpn_core",
++]
++
+ [[package]]
+ name = "vpn_core"
+ version = "1.0.0"
+diff --git a/Cargo.toml b/Cargo.toml
+index c0112d4..13910e9 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ [workspace]
+ resolver = "2"
+-members = ["dns_core", "rust_core", "node_pipeline"]
++members = ["dns_core", "rust_core", "node_pipeline", "vesper_server"]
+ 
+ [workspace.package]
+ version = "1.0.0"
+diff --git a/app/lib/app.dart b/app/lib/app.dart
+index 4aa18f7..03ca63d 100644
+--- a/app/lib/app.dart
++++ b/app/lib/app.dart
+@@ -262,7 +262,7 @@ class StartupFailureApp extends StatelessWidget {
+                       ),
+                       const SizedBox(height: 18),
+                       VText(
+-                        'The Rust core did not start',
++                        'The Vesper engine is not ready',
+                         style: theme.textTheme.headlineMedium,
+                       ),
+                       const SizedBox(height: 10),
+@@ -272,10 +272,9 @@ class StartupFailureApp extends StatelessWidget {
+                       ),
+                       const SizedBox(height: 16),
+                       VText(
+-                        'On desktop the native library must sit beside the app bundle. '
+-                        'Build with the provided native build hook (flutter build windows / '
+-                        'macOS Runner script) and relaunch. On Android the .so is packaged '
+-                        'per ABI by the Gradle Rust task.',
++                        'The Vesper engine on your Umbrel did not answer. It may still be '
++                        'starting: wait a few seconds and reload this page. If it stays '
++                        'like this, restart the app and check its logs in umbrelOS.',
+                         style: AppTypography.ui(
+                           12,
+                           FontWeight.w400,
+diff --git a/app/lib/core/android_vpn_bridge.dart b/app/lib/core/android_vpn_bridge.dart
+index b26caed..677f5f5 100644
+--- a/app/lib/core/android_vpn_bridge.dart
++++ b/app/lib/core/android_vpn_bridge.dart
+@@ -1,8 +1,8 @@
+ import 'dart:async';
+ import 'dart:convert';
+-import 'dart:io';
+ 
+ import 'package:flutter/services.dart';
++import '../web/host_platform.dart';
+ 
+ class DirectProbeBindings {
+   DirectProbeBindings._();
+diff --git a/app/lib/core/app_services.dart b/app/lib/core/app_services.dart
+index c693df0..6d535dc 100644
+--- a/app/lib/core/app_services.dart
++++ b/app/lib/core/app_services.dart
+@@ -1,8 +1,5 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart' show debugPrint;
+-import 'package:flutter/services.dart' show rootBundle;
+ 
+ import '../src/rust/api.dart' as rust;
+ import '../src/rust/models.dart';
+@@ -18,6 +15,7 @@ import 'fastest_controller.dart';
+ import 'theme_controller.dart';
+ import 'tunnel_controller.dart';
+ import 'windows_controller.dart';
++import '../web/host_platform.dart';
+ 
+ class AppServices {
+   AppServices({
+@@ -44,19 +42,6 @@ class AppServices {
+   final WindowsController windows;
+   final FirewallController firewall;
+ 
+-  static Future<void> _installRulesets() async {
+-    try {
+-      final ru = await rootBundle.load('assets/rulesets/direct-ru.srs');
+-      final ir = await rootBundle.load('assets/rulesets/direct-ir.srs');
+-      await rust.rulesetsInstall(
+-        ru: ru.buffer.asUint8List(ru.offsetInBytes, ru.lengthInBytes),
+-        ir: ir.buffer.asUint8List(ir.offsetInBytes, ir.lengthInBytes),
+-      );
+-    } catch (error) {
+-      debugPrint('Regional rule-set install skipped: $error');
+-    }
+-  }
+-
+   static Future<AppServices> bootstrap(CoreStatus core) async {
+     final stored = await rust.getPreferences();
+     final preferences = PreferencesController(
+@@ -87,7 +72,6 @@ class AppServices {
+     final firewall = FirewallController();
+     await theme.load();
+     await privateVault.load();
+-    await _installRulesets();
+     if (preferences.value.selectedPrivateId.isNotEmpty &&
+         privateVault.byId(preferences.value.selectedPrivateId) == null) {
+       await preferences.clearPrivateServer();
+diff --git a/app/lib/core/desktop_bridge.dart b/app/lib/core/desktop_bridge.dart
+index b65e0b0..14a5f48 100644
+--- a/app/lib/core/desktop_bridge.dart
++++ b/app/lib/core/desktop_bridge.dart
+@@ -1,6 +1,4 @@
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart' show kIsWeb;
+ import 'package:flutter/services.dart';
+ 
+ class DesktopBridge {
+@@ -10,7 +8,8 @@ class DesktopBridge {
+ 
+   static const MethodChannel _channel = MethodChannel('vesper/desktop');
+ 
+-  static bool get isWindows => !kIsWeb && Platform.isWindows;
++  /// There is no native window, tray or title bar in the browser.
++  static bool get isWindows => false;
+ 
+   Future<void> setTheme({required bool dark}) =>
+       _invoke('theme.set', <String, Object>{'dark': dark});
+diff --git a/app/lib/core/directory_controller.dart b/app/lib/core/directory_controller.dart
+index 35ce5b6..8470b76 100644
+--- a/app/lib/core/directory_controller.dart
++++ b/app/lib/core/directory_controller.dart
+@@ -1,7 +1,7 @@
+ import 'dart:async';
+-import 'dart:io';
++import 'dart:io' hide Platform;
+ 
+-import 'package:flutter/foundation.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
+ import 'package:flutter/services.dart';
+ 
+ import '../src/rust/api.dart' as rust;
+@@ -11,6 +11,7 @@ import 'app_config.dart';
+ import 'android_vpn_bridge.dart';
+ import 'errors.dart';
+ import 'preferences_controller.dart';
++import '../web/host_platform.dart';
+ 
+ typedef PingBatch = Future<List<PingResult>> Function(List<EndpointNode> nodes);
+ 
+@@ -405,10 +406,11 @@ class DirectoryController extends ChangeNotifier {
+       ordered.add(node);
+     }
+ 
+-    for (final node in preferred) {
+-      if (!_quarantined.contains(node.id)) {
+-        add(node);
+-      }
++    // The user picked a private server: use their servers or nothing. Moving on
++    // to a public one after a failure would hand all traffic to a stranger.
++    if (preferred.isNotEmpty) {
++      preferred.forEach(add);
++      return ordered;
+     }
+     final selected = selectedNode;
+     final targetPrimary = primary ?? selected;
+diff --git a/app/lib/core/dns_shield_controller.dart b/app/lib/core/dns_shield_controller.dart
+index 1151f18..b2cab07 100644
+--- a/app/lib/core/dns_shield_controller.dart
++++ b/app/lib/core/dns_shield_controller.dart
+@@ -1,15 +1,15 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart';
+-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
++import '../web/ui_storage.dart';
+ 
+ import '../src/rust/api.dart' as rust;
+ import '../src/rust/models.dart';
+ import 'android_vpn_bridge.dart';
+ import 'errors.dart';
++import '../web/host_platform.dart';
+ 
+-bool get _isWindowsPlatform => !kIsWeb && Platform.isWindows;
++bool get _isWindowsPlatform => Platform.isWindows;
+ 
+ class DnsQueryEntry {
+   const DnsQueryEntry({
+@@ -836,9 +836,8 @@ class DnsShieldController extends ChangeNotifier {
+     try {
+       _overrides = await rust.dnsRemoveOverride(domain: domain);
+       if (isConnected) {
+-        if (_isWindowsPlatform) {
+-          await rust.windowsDnsApplyOverride(domain: domain, allow: false);
+-        } else {
++        // dnsRemoveOverride already updated the running resolver here.
++        if (!_isWindowsPlatform) {
+           await _bridge.removeDnsOverride(domain);
+         }
+       }
+@@ -931,7 +930,7 @@ class DnsShieldController extends ChangeNotifier {
+ 
+   Future<void> _connectWindows() async {
+     _phase = 'connecting';
+-    _message = 'Starting the loopback DNS shield…';
++    _message = 'Starting DNS Shield on your Umbrel…';
+     _errorCode = '';
+     notifyListeners();
+     try {
+diff --git a/app/lib/core/fastest_controller.dart b/app/lib/core/fastest_controller.dart
+index f679fa5..e6be660 100644
+--- a/app/lib/core/fastest_controller.dart
++++ b/app/lib/core/fastest_controller.dart
+@@ -1,7 +1,6 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
+ 
+ import '../src/rust/api.dart' as rust;
+ import '../src/rust/manifest.dart';
+@@ -12,6 +11,8 @@ import 'dns_shield_controller.dart';
+ import 'errors.dart';
+ import 'preferences_controller.dart';
+ import 'tunnel_controller.dart';
++import '../web/host_platform.dart';
++import '../web/rpc.dart';
+ 
+ class FastestController extends ChangeNotifier {
+   FastestController({
+@@ -192,7 +193,7 @@ class FastestController extends ChangeNotifier {
+       if (epoch != _attemptEpoch) {
+         return false;
+       }
+-      if (!kIsWeb && Platform.isWindows) {
++      if (Platform.isWindows) {
+         final warpConnected = await _tryWarpFirst();
+         if (epoch != _attemptEpoch) {
+           return false;
+@@ -298,24 +299,7 @@ class FastestController extends ChangeNotifier {
+     }
+   }
+ 
+-  void _qaLog(String message) {
+-    if (!kDebugMode || kIsWeb || !Platform.isWindows) {
+-      return;
+-    }
+-    try {
+-      final base = Platform.environment['LOCALAPPDATA'];
+-      if (base == null || base.isEmpty) {
+-        return;
+-      }
+-      final file = File(base + r'\Vesper\fastest.log');
+-      file.parent.createSync(recursive: true);
+-      file.writeAsStringSync(
+-        '${DateTime.now().toIso8601String()} $message\n',
+-        mode: FileMode.append,
+-        flush: true,
+-      );
+-    } catch (_) {}
+-  }
++  void _qaLog(String message) => debugPrint('[vesper] $message');
+ 
+   Future<bool> _tryWarpFirst() async {
+     _warpFirst = false;
+@@ -375,64 +359,13 @@ class FastestController extends ChangeNotifier {
+     }
+   }
+ 
++  /// Measured by the engine: the browser's own traffic does not use the tunnel.
+   Future<double?> _measureTunnelMbps() async {
+-    final status = tunnel.status;
+-    final port = status?.mixedPort;
+-    final sources = <(String, String?)>[
+-      ('https://speed.cloudflare.com/__down?bytes=2097152', null),
+-      ('https://proof.ovh.net/files/10Mb.dat', 'bytes=0-2097151'),
+-    ];
+-    for (final source in sources) {
+-      final mbps = await _measureFrom(source.$1, source.$2, status, port);
+-      if (mbps != null) {
+-        return mbps;
+-      }
+-    }
+-    return null;
+-  }
+-
+-  Future<double?> _measureFrom(
+-    String url,
+-    String? range,
+-    TunnelStatus? status,
+-    int? port,
+-  ) async {
+-    final client = HttpClient()
+-      ..connectionTimeout = const Duration(seconds: 10);
+     try {
+-      if (status?.transport == 'proxy' && port != null) {
+-        client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
+-      }
+-      final request = await client
+-          .getUrl(Uri.parse(url))
+-          .timeout(const Duration(seconds: 15));
+-      if (range != null) {
+-        request.headers.set(HttpHeaders.rangeHeader, range);
+-      }
+-      final stopwatch = Stopwatch()..start();
+-      final response = await request.close().timeout(
+-        const Duration(seconds: 20),
+-      );
+-      if (response.statusCode >= 400) {
+-        return null;
+-      }
+-      var bytes = 0;
+-      await for (final chunk in response.timeout(
+-        const Duration(seconds: 20),
+-      )) {
+-        bytes += chunk.length;
+-      }
+-      stopwatch.stop();
+-      final seconds = stopwatch.elapsedMicroseconds / 1e6;
+-      if (bytes < 262144 || seconds <= 0) {
+-        return null;
+-      }
+-      return (bytes * 8) / 1e6 / seconds;
++      return (await callRpc('measure_speed') as num?)?.toDouble();
+     } catch (error) {
+-      debugPrint('Tunnel speed source failed: ${describeError(error)}');
++      debugPrint('Tunnel speed test failed: ${describeError(error)}');
+       return null;
+-    } finally {
+-      client.close(force: true);
+     }
+   }
+   void _applyRaceResult(FastestRaceStatus result) {
+diff --git a/app/lib/core/firewall_controller.dart b/app/lib/core/firewall_controller.dart
+index 18278d7..c5af6b9 100644
+--- a/app/lib/core/firewall_controller.dart
++++ b/app/lib/core/firewall_controller.dart
+@@ -1,10 +1,10 @@
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
+ 
+ import '../src/rust/api.dart' as rust;
+ import '../src/rust/models.dart';
+ import 'android_vpn_bridge.dart';
++import '../web/host_platform.dart';
+ 
+ class FirewallController extends ChangeNotifier {
+   final AndroidVpnBridge _bridge = AndroidVpnBridge();
+diff --git a/app/lib/core/onboarding_store.dart b/app/lib/core/onboarding_store.dart
+index d760e7a..b09fa58 100644
+--- a/app/lib/core/onboarding_store.dart
++++ b/app/lib/core/onboarding_store.dart
+@@ -1,4 +1,4 @@
+-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++import '../web/ui_storage.dart';
+ 
+ abstract interface class OnboardingStore {
+   Future<bool> isCompleted();
+diff --git a/app/lib/core/preferences_controller.dart b/app/lib/core/preferences_controller.dart
+index 1173b00..bb1d872 100644
+--- a/app/lib/core/preferences_controller.dart
++++ b/app/lib/core/preferences_controller.dart
+@@ -1,11 +1,11 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
+ 
+ import '../src/rust/api.dart' as rust;
+ import 'android_vpn_bridge.dart';
+ import '../src/rust/models.dart';
++import '../web/host_platform.dart';
+ 
+ class PreferencesController extends ChangeNotifier {
+   PreferencesController(this._value, {required this.defaultManifestUrl});
+diff --git a/app/lib/core/support_gate_store.dart b/app/lib/core/support_gate_store.dart
+index 16175ec..184bb6e 100644
+--- a/app/lib/core/support_gate_store.dart
++++ b/app/lib/core/support_gate_store.dart
+@@ -1,4 +1,4 @@
+-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++import '../web/ui_storage.dart';
+ 
+ abstract interface class SupportGateStore {
+   Future<Set<String>> clickedAccounts();
+diff --git a/app/lib/core/tunnel_controller.dart b/app/lib/core/tunnel_controller.dart
+index 274646a..7ba44f8 100644
+--- a/app/lib/core/tunnel_controller.dart
++++ b/app/lib/core/tunnel_controller.dart
+@@ -77,11 +77,12 @@ class RustTunnelController extends TunnelController {
+   WarpStatus? _warp;
+   bool _telemetryActive = false;
+   bool _tickInFlight = false;
+-  bool _autoRecoveryAttempted = false;
+-  String? _lastMode;
+-  String? _lastTransport;
+-  List<EndpointNode> _lastNodes = const [];
+   Timer? _timer;
++  Timer? _follower;
++
++  /// The busy phase was reported by the engine (it is reconnecting, or another
++  /// browser started it), so this tab may still cancel it.
++  bool _remoteBusy = false;
+ 
+   @override
+   TunnelSnapshot get snapshot => _snapshot;
+@@ -104,14 +105,7 @@ class RustTunnelController extends TunnelController {
+   Future<void> initialize() async {
+     await refreshEnvironment();
+     try {
+-      _status = await rust.tunnelStatus();
+-      if (_status?.phase == 'connected') {
+-        _snapshot = TunnelSnapshot(
+-          phase: TunnelPhase.connected,
+-          message: _status?.message,
+-        );
+-        _maybeStartTimer();
+-      }
++      _follow(await rust.tunnelStatus());
+     } catch (error) {
+       _snapshot = TunnelSnapshot(
+         phase: TunnelPhase.error,
+@@ -119,6 +113,9 @@ class RustTunnelController extends TunnelController {
+         errorCode: 'status_failed',
+       );
+     }
++    _follower ??= Timer.periodic(const Duration(seconds: 4), (_) {
++      unawaited(refreshStatus());
++    });
+     notifyListeners();
+   }
+ 
+@@ -161,11 +158,11 @@ class RustTunnelController extends TunnelController {
+     required String transport,
+     required List<EndpointNode> nodes,
+     bool reconnect = false,
+-    String? pendingMessage,
+   }) async {
+     if (isBusy) {
+       return;
+     }
++    _remoteBusy = false;
+     final effectiveTransport = transport;
+     final usesWarp = mode == 'warp_fast_shield' || mode == 'double_hop';
+     final needsNode = mode == 'global_location' || mode == 'double_hop';
+@@ -180,20 +177,13 @@ class RustTunnelController extends TunnelController {
+     }
+ 
+     _stopTimer();
+-    if (!reconnect) {
+-      _autoRecoveryAttempted = false;
+-    }
+-    _lastMode = mode;
+-    _lastTransport = effectiveTransport;
+-    _lastNodes = nodes.take(12).toList(growable: false);
+     final previousConnected = isConnected;
+     _snapshot = TunnelSnapshot(
+       phase: previousConnected
+           ? TunnelPhase.reconnecting
+           : (usesWarp ? TunnelPhase.enrollingWarp : TunnelPhase.connecting),
+       message:
+-          pendingMessage ??
+-          (usesWarp ? 'Enrolling the free WARP device…' : 'Starting tunnel…'),
++          usesWarp ? 'Enrolling the free WARP device…' : 'Starting tunnel…',
+     );
+     _metrics = null;
+     notifyListeners();
+@@ -213,7 +203,7 @@ class RustTunnelController extends TunnelController {
+         options: TunnelConnectOptions(
+           mode: mode,
+           transport: effectiveTransport,
+-          nodes: _lastNodes,
++          nodes: nodes.take(12).toList(growable: false),
+           blockedPackages: const <String>[],
+         ),
+       );
+@@ -249,7 +239,8 @@ class RustTunnelController extends TunnelController {
+ 
+   @override
+   Future<void> disconnect() async {
+-    if (_snapshot.phase == TunnelPhase.disconnected || isBusy) {
++    if (_snapshot.phase == TunnelPhase.disconnected ||
++        (isBusy && !_remoteBusy)) {
+       if (_snapshot.phase == TunnelPhase.error) {
+         _snapshot = const TunnelSnapshot.disconnected();
+         notifyListeners();
+@@ -257,10 +248,7 @@ class RustTunnelController extends TunnelController {
+       return;
+     }
+     _stopTimer();
+-    _autoRecoveryAttempted = false;
+-    _lastMode = null;
+-    _lastTransport = null;
+-    _lastNodes = const [];
++    _remoteBusy = false;
+     _snapshot = const TunnelSnapshot(phase: TunnelPhase.disconnecting);
+     notifyListeners();
+     try {
+@@ -284,21 +272,52 @@ class RustTunnelController extends TunnelController {
+ 
+   @override
+   Future<void> refreshStatus() async {
++    // While this tab connects or disconnects, that call has the last word.
++    if (isBusy && !_remoteBusy) {
++      return;
++    }
++    final before = (_snapshot.phase, _snapshot.message, _status?.location);
+     try {
+-      _status = await rust.tunnelStatus();
+-      if (_status?.phase == 'connected') {
+-        _snapshot = TunnelSnapshot(
+-          phase: TunnelPhase.connected,
+-          message: _status?.message,
+-        );
+-        _maybeStartTimer();
+-      } else if (_snapshot.phase == TunnelPhase.connected) {
+-        _snapshot = const TunnelSnapshot.disconnected();
++      final status = await rust.tunnelStatus();
++      if (isBusy && !_remoteBusy) {
++        return;
+       }
++      _follow(status);
+     } catch (error) {
+       debugPrint('status refresh failed: ${describeError(error)}');
+     }
+-    notifyListeners();
++    if (before != (_snapshot.phase, _snapshot.message, _status?.location)) {
++      notifyListeners();
++    }
++  }
++
++  void _follow(TunnelStatus status) {
++    _status = status;
++    final phase = switch (status.phase) {
++      'connected' => TunnelPhase.connected,
++      'connecting' => TunnelPhase.connecting,
++      'reconnecting' => TunnelPhase.reconnecting,
++      'error' => TunnelPhase.error,
++      _ => TunnelPhase.disconnected,
++    };
++    _remoteBusy =
++        phase == TunnelPhase.connecting || phase == TunnelPhase.reconnecting;
++    // Keep showing why the last attempt failed until the user reacts.
++    if (phase == TunnelPhase.disconnected &&
++        _snapshot.phase == TunnelPhase.error) {
++      return;
++    }
++    _snapshot = TunnelSnapshot(
++      phase: phase,
++      message: status.message,
++      errorCode: status.errorCode,
++    );
++    if (phase == TunnelPhase.connected) {
++      _maybeStartTimer();
++    } else {
++      _stopTimer();
++      _metrics = null;
++    }
+   }
+ 
+   @override
+@@ -357,51 +376,26 @@ class RustTunnelController extends TunnelController {
+       return;
+     }
+     _tickInFlight = true;
+-    ({String mode, String transport, List<EndpointNode> nodes})? recovery;
++    var dropped = false;
+     try {
+       final metrics = await rust.tunnelMetrics();
+       _metrics = metrics;
+       notifyListeners();
+-      if (!metrics.ok) {
+-        final status = await rust.tunnelStatus();
+-        _status = status;
+-        if (status.phase != 'connected') {
+-          _stopTimer();
+-          if (!_autoRecoveryAttempted && _lastMode != null) {
+-            _autoRecoveryAttempted = true;
+-            final droppedLocation = status.location;
+-            final rotated = [
+-              ..._lastNodes.where((node) => node.displayName != droppedLocation),
+-              ..._lastNodes.where((node) => node.displayName == droppedLocation),
+-            ];
+-            recovery = (
+-              mode: _lastMode!,
+-              transport: _lastTransport ?? 'tun',
+-              nodes: rotated,
+-            );
+-          } else {
+-            _snapshot = TunnelSnapshot(
+-              phase: TunnelPhase.error,
+-              message: metrics.message ?? status.message ?? 'Tunnel stopped.',
+-              errorCode: status.errorCode ?? 'engine_exited',
+-            );
+-            notifyListeners();
+-          }
+-        }
+-      }
++      dropped = !metrics.ok;
+     } catch (error) {
+       debugPrint('telemetry failed: ${describeError(error)}');
+     } finally {
+       _tickInFlight = false;
+     }
+-    if (recovery != null) {
+-      await _connectInternal(
+-        mode: recovery.mode,
+-        transport: recovery.transport,
+-        nodes: recovery.nodes,
+-        reconnect: true,
+-        pendingMessage: 'Reconnecting to another server…',
+-      );
++    if (dropped) {
++      await refreshStatus();
+     }
+   }
++
++  @override
++  void dispose() {
++    _stopTimer();
++    _follower?.cancel();
++    super.dispose();
++  }
+ }
+diff --git a/app/lib/core/update/update_gate_controller.dart b/app/lib/core/update/update_gate_controller.dart
+index 5edaac1..d28ee4c 100644
+--- a/app/lib/core/update/update_gate_controller.dart
++++ b/app/lib/core/update/update_gate_controller.dart
+@@ -1,5 +1,4 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+ import 'package:flutter/widgets.dart';
+ import 'package:package_info_plus/package_info_plus.dart';
+@@ -15,6 +14,7 @@ import 'update_models.dart';
+ import 'update_notifier.dart';
+ import 'update_store.dart';
+ import 'update_strings.dart';
++import '../../web/host_platform.dart';
+ 
+ enum UpdateGatePhase {
+   verifying,
+diff --git a/app/lib/core/update/update_notifier.dart b/app/lib/core/update/update_notifier.dart
+index 6f93782..5bc3305 100644
+--- a/app/lib/core/update/update_notifier.dart
++++ b/app/lib/core/update/update_notifier.dart
+@@ -1,5 +1,4 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+ 
+@@ -7,6 +6,7 @@ import '../app_config.dart';
+ import 'update_models.dart';
+ import 'update_store.dart';
+ import 'update_strings.dart';
++import '../../web/host_platform.dart';
+ 
+ class UpdateNotifier {
+   UpdateNotifier({FlutterLocalNotificationsPlugin? plugin})
+diff --git a/app/lib/core/update/update_store.dart b/app/lib/core/update/update_store.dart
+index 650f304..6466a7a 100644
+--- a/app/lib/core/update/update_store.dart
++++ b/app/lib/core/update/update_store.dart
+@@ -1,4 +1,4 @@
+-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++import '../../web/ui_storage.dart';
+ 
+ import 'update_models.dart';
+ 
+diff --git a/app/lib/core/windows_controller.dart b/app/lib/core/windows_controller.dart
+index fcdbf75..3acfc0e 100644
+--- a/app/lib/core/windows_controller.dart
++++ b/app/lib/core/windows_controller.dart
+@@ -1,10 +1,10 @@
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart';
++import 'package:flutter/foundation.dart' hide defaultTargetPlatform, kIsWeb;
+ 
+ import '../src/rust/api.dart' as rust;
+ import '../src/rust/models.dart';
+ import 'desktop_bridge.dart';
++import '../web/host_platform.dart';
+ 
+ class WindowsController extends ChangeNotifier {
+   WindowsPlatformStatus? _status;
+@@ -12,7 +12,7 @@ class WindowsController extends ChangeNotifier {
+   String? _message;
+   bool _busy = false;
+ 
+-  bool get supported => !kIsWeb && Platform.isWindows;
++  bool get supported => Platform.isWindows;
+   WindowsPlatformStatus? get status => _status;
+   KillSwitchStatus? get killSwitch => _killSwitch;
+   String? get message => _message;
+diff --git a/app/lib/features/config/customize_screen.dart b/app/lib/features/config/customize_screen.dart
+index bbf378a..a15fde7 100644
+--- a/app/lib/features/config/customize_screen.dart
++++ b/app/lib/features/config/customize_screen.dart
+@@ -1,8 +1,6 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart'
+-    show defaultTargetPlatform, debugPrint, kIsWeb, TargetPlatform;
++import 'package:flutter/foundation.dart' show debugPrint;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+@@ -26,6 +24,7 @@ import '../firewall/app_firewall_screen.dart';
+ import '../locations/private_vault_view.dart';
+ import '../../l10n/v_text.dart';
+ import '../../l10n/app_locale.dart';
++import '../../web/host_platform.dart';
+ 
+ class CustomizeScreen extends StatefulWidget {
+   const CustomizeScreen({super.key, required this.initialMode});
+@@ -38,7 +37,6 @@ class CustomizeScreen extends StatefulWidget {
+ 
+ class _CustomizeScreenState extends State<CustomizeScreen> {
+   late String _mode = widget.initialMode == 'dns' ? 'dns' : 'vpn';
+-  final AndroidVpnBridge _bridge = AndroidVpnBridge();
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -216,7 +214,7 @@ class _CustomizeScreenState extends State<CustomizeScreen> {
+               MonoTapRow(
+                 title: 'App Firewall',
+                 subtitle: firewall.restrictedCount == 0
+-                    ? 'Restrict apps on Wi-Fi or Mobile Data'
++                    ? 'Block apps from the internet or your local network'
+                     : 'App Firewall · ${firewall.restrictedCount} apps restricted',
+                 value: firewall.restrictedCount == 0
+                     ? 'None'
+@@ -230,18 +228,18 @@ class _CustomizeScreenState extends State<CustomizeScreen> {
+               ),
+               MonoTapRow(
+                 title: 'App bypass',
+-                subtitle: 'Choose apps that use your normal network',
++                subtitle: 'Choose Umbrel apps that use your normal network',
+                 value: preferences.value.excludedPackages.isEmpty
+                     ? 'None'
+                     : '${preferences.value.excludedPackages.length} apps',
+                 onTap: () => _showAppPicker(context, preferences),
+               ),
+-              MonoTapRow(
+-                title: 'Kill switch & Always-On',
+-                subtitle: 'Open Android VPN settings',
+-                onTap: defaultTargetPlatform == TargetPlatform.android
+-                    ? _bridge.openSystemVpnSettings
+-                    : () {},
++              MonoSwitchRow(
++                title: 'Kill switch',
++                subtitle:
++                    'Blocks internet traffic if the tunnel drops. Needs Whole Umbrel routing',
++                value: preferences.value.killSwitch,
++                onChanged: preferences.setKillSwitch,
+               ),
+             ],
+           ),
+@@ -484,7 +482,7 @@ class _CustomizeScreenState extends State<CustomizeScreen> {
+       'ir' =>
+         'Iran Direct · .ir and Iranian banks & domestic services stay direct. Local LAN & private networks always stay direct.',
+       'lan' =>
+-        'Local LAN & Private · only local and private networks stay direct.',
++        'Local LAN & Private · like Route All, but your router answers DNS, so local names work. It sees the names you look up.',
+       _ => 'Route All · every site exits through the encrypted tunnel.',
+     };
+   }
+@@ -656,10 +654,9 @@ class _AppPickerSheetState extends State<_AppPickerSheet> {
+   final Set<String> _selected = <String>{};
+   List<_PickerApp> _apps = const [];
+   bool _loading = true;
+-  bool _browsing = false;
+   String _query = '';
+ 
+-  bool get _isWindows => !kIsWeb && Platform.isWindows;
++  bool get _isWindows => Platform.isWindows;
+ 
+   @override
+   void initState() {
+@@ -707,32 +704,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet> {
+     }
+   }
+ 
+-  Future<void> _browseExecutable() async {
+-    if (_browsing) {
+-      return;
+-    }
+-    setState(() => _browsing = true);
+-    try {
+-      final path = await rust.windowsPickExecutable();
+-      if (path != null && path.isNotEmpty) {
+-        final name = path.split(Platform.pathSeparator).last;
+-        setState(() {
+-          _apps = [
+-            ..._apps.where((entry) => entry.identifier != path),
+-            _PickerApp(label: name, identifier: path),
+-          ];
+-        });
+-        await _toggle(path, true);
+-      }
+-    } catch (error) {
+-      debugPrint('Executable picker failed: $error');
+-    } finally {
+-      if (mounted) {
+-        setState(() => _browsing = false);
+-      }
+-    }
+-  }
+-
+   Future<void> _toggle(String identifier, bool excluded) async {
+     setState(() {
+       if (excluded) {
+@@ -779,15 +750,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet> {
+                   style: AppTypography.ui(18, FontWeight.w600),
+                 ),
+               ),
+-              if (_isWindows)
+-                TextButton.icon(
+-                  onPressed: _browsing ? null : _browseExecutable,
+-                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+-                  label: VText(
+-                    'Browse .exe',
+-                    style: AppTypography.ui(11, FontWeight.w500),
+-                  ),
+-                ),
+               IconButton(
+                 onPressed: () => Navigator.of(context).pop(),
+                 icon: const Icon(Icons.close_rounded, size: 19),
+@@ -799,7 +761,7 @@ class _AppPickerSheetState extends State<_AppPickerSheet> {
+             widget.dns
+                 ? 'Chosen apps ask your normal network for DNS.'
+                 : _isWindows
+-                ? 'Chosen programs connect outside the VPN.'
++                ? 'Chosen Umbrel apps connect outside the VPN. Apps that use the host network are not listed.'
+                 : 'Chosen apps connect outside the VPN.',
+             style: AppTypography.ui(
+               10.5,
+diff --git a/app/lib/features/config/diagnostics_screen.dart b/app/lib/features/config/diagnostics_screen.dart
+index c51e2ab..9de0da1 100644
+--- a/app/lib/features/config/diagnostics_screen.dart
++++ b/app/lib/features/config/diagnostics_screen.dart
+@@ -1,5 +1,4 @@
+-import 'package:flutter/foundation.dart'
+-    show defaultTargetPlatform, debugPrint, TargetPlatform;
++import 'package:flutter/foundation.dart' show debugPrint, TargetPlatform;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+@@ -15,6 +14,7 @@ import '../../theme/app_typography.dart';
+ import '../../widgets/mono_controls.dart';
+ import '../../l10n/v_text.dart';
+ import '../../l10n/app_locale.dart';
++import '../../web/host_platform.dart';
+ 
+ class DiagnosticsScreen extends StatefulWidget {
+   const DiagnosticsScreen({super.key});
+diff --git a/app/lib/features/config/settings_screen.dart b/app/lib/features/config/settings_screen.dart
+index f73cd39..ef5e304 100644
+--- a/app/lib/features/config/settings_screen.dart
++++ b/app/lib/features/config/settings_screen.dart
+@@ -1,14 +1,11 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart'
+-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
++import 'package:flutter/foundation.dart' show TargetPlatform;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+ import '../../core/android_vpn_bridge.dart';
+ import '../../core/app_config.dart';
+-import '../../core/desktop_bridge.dart';
+ import '../../core/directory_controller.dart';
+ import '../../core/format.dart';
+ import '../../core/preferences_controller.dart';
+@@ -24,6 +21,7 @@ import '../../widgets/mono_controls.dart';
+ import '../../widgets/socials_sheet.dart';
+ import 'diagnostics_screen.dart';
+ import '../../l10n/v_text.dart';
++import '../../web/host_platform.dart';
+ 
+ class SettingsScreen extends StatefulWidget {
+   const SettingsScreen({super.key});
+@@ -307,104 +305,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
+                 ],
+               ),
+             ),
+-            if (!kIsWeb && Platform.isWindows)
+-              MonoSection(
+-                title: 'Windows',
+-                child: Column(
+-                  crossAxisAlignment: CrossAxisAlignment.start,
+-                  children: [
+-                    MonoSwitchRow(
+-                      title: 'Launch Vesper on Windows startup',
+-                      subtitle: 'Starts Vesper when this user signs in',
+-                      value: windows.status?.launchAtStartup ?? false,
+-                      onChanged: windows.busy
+-                          ? null
+-                          : (value) => windows.setLaunchAtStartup(value),
+-                    ),
+-                    MonoSwitchRow(
+-                      title: 'Minimize to System Tray on close',
+-                      subtitle: 'Closing the window keeps the tunnel running',
+-                      value: preferences.value.minimizeToTray,
+-                      onChanged: (value) async {
+-                        await preferences.setMinimizeToTray(value);
+-                        await DesktopBridge.instance.setCloseBehavior(
+-                          minimizeToTray: value,
+-                        );
+-                      },
++            MonoSection(
++              title: 'umbrelOS',
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  MonoSwitchRow(
++                    title: 'Connect when the Umbrel starts',
++                    subtitle: 'Resumes the last VPN or DNS Shield session',
++                    value: windows.status?.launchAtStartup ?? false,
++                    onChanged: windows.busy
++                        ? null
++                        : (value) async {
++                            await windows.setLaunchAtStartup(value);
++                            await preferences.setLaunchAtStartup(value);
++                          },
++                  ),
++                  const SizedBox(height: 12),
++                  VText(
++                    'ROUTING',
++                    style: AppTypography.mono(
++                      size: 9.5,
++                      color: AppColors.textMuted,
+                     ),
+-                    const SizedBox(height: 12),
+-                    VText(
+-                      'TRANSPORT',
+-                      style: AppTypography.mono(
+-                        size: 9.5,
+-                        color: AppColors.textMuted,
+-                      ),
++                  ),
++                  const SizedBox(height: 6),
++                  MonoSegmented(
++                    values: const [
++                      ('tun', 'Whole Umbrel'),
++                      ('proxy', 'Proxy only'),
++                    ],
++                    selected: preferences.value.transportMode == 'tun'
++                        ? 'tun'
++                        : 'proxy',
++                    onSelected: (value) => preferences.setTransportMode(value),
++                  ),
++                  const SizedBox(height: 8),
++                  VText(
++                    preferences.value.transportMode == 'tun'
++                        ? 'umbrelOS and every app use the tunnel. Your local network and app dashboards stay reachable.'
++                        : 'Nothing is routed automatically. Point an app or another device at the HTTP or SOCKS5 proxy on port 17890 of your Umbrel.',
++                    style: AppTypography.ui(
++                      10.5,
++                      FontWeight.w400,
++                      color: AppColors.textMuted,
++                      height: 1.5,
+                     ),
+-                    const SizedBox(height: 6),
+-                    MonoSegmented(
+-                      values: const [
+-                        ('tun', 'Full System TUN'),
+-                        ('proxy', 'System Proxy'),
+-                      ],
+-                      selected: preferences.value.transportMode == 'tun'
+-                          ? 'tun'
+-                          : 'proxy',
+-                      onSelected: (value) =>
+-                          preferences.setTransportMode(value),
++                  ),
++                  if (tunnel.isConnected) ...[
++                    const SizedBox(height: 10),
++                    _Notice(
++                      text: windows.status?.killSwitchActive == true
++                          ? 'Kill switch is armed. Traffic that misses the tunnel is blocked.'
++                          : 'Kill switch is off. You can turn it on in Customize.',
++                      error: false,
+                     ),
+-                    const SizedBox(height: 8),
+-                    VText(
+-                      windows.elevated
+-                          ? 'Administrator session detected. TUN routes every app through the Wintun adapter.'
+-                          : 'TUN needs Administrator elevation. Vesper prompts for elevation when you connect with TUN.',
+-                      style: AppTypography.ui(
+-                        10.5,
+-                        FontWeight.w400,
+-                        color: AppColors.textMuted,
+-                        height: 1.5,
+-                      ),
++                  ],
++                  if (windows.status?.enginePresent == false ||
++                      windows.status?.wintunPresent == false) ...[
++                    const SizedBox(height: 10),
++                    const _Notice(
++                      text:
++                          'The VPN engine or /dev/net/tun is missing in the Vesper container. Reinstall Vesper.',
++                      error: true,
+                     ),
+-                    if (!windows.elevated) ...[
+-                      const SizedBox(height: 8),
+-                      GlassButton(
+-                        label: 'Enable Full System TUN (Admin)',
+-                        icon: Icons.shield_outlined,
+-                        onPressed: windows.relaunchElevated,
+-                        expand: true,
+-                      ),
+-                    ],
+-                    if (windows.status?.killSwitchActive == true ||
+-                        tunnel.isConnected) ...[
+-                      const SizedBox(height: 10),
+-                      _Notice(
+-                        text: preferences.value.killSwitch
+-                            ? 'Kill switch armed for elevated TUN sessions (VesperKillSwitch).'
+-                            : 'Kill switch is off in Customize.',
+-                        error: false,
+-                      ),
+-                    ],
+-                    if (windows.status?.enginePresent == false ||
+-                        windows.status?.wintunPresent == false) ...[
+-                      const SizedBox(height: 10),
+-                      const _Notice(
+-                        text:
+-                            'sing-box.exe or wintun.dll is missing beside vesper.exe. Reinstall Vesper.',
+-                        error: true,
+-                      ),
+-                    ],
+-                    if (windows.status?.recovery.errors.isNotEmpty ==
+-                        true) ...[
+-                      const SizedBox(height: 10),
+-                      _Notice(
+-                        text:
+-                            'Recovery restored networking with warnings: '
+-                            '${windows.status!.recovery.errors.join(' · ')}',
+-                        error: true,
+-                      ),
+-                    ],
+                   ],
+-                ),
++                ],
+               ),
++            ),
+             MonoSection(
+               title: 'Advanced',
+               child: MonoTapRow(
+diff --git a/app/lib/features/firewall/app_firewall_screen.dart b/app/lib/features/firewall/app_firewall_screen.dart
+index fcd0bad..b4f7b77 100644
+--- a/app/lib/features/firewall/app_firewall_screen.dart
++++ b/app/lib/features/firewall/app_firewall_screen.dart
+@@ -1,7 +1,6 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
++import 'package:flutter/foundation.dart' show debugPrint;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+@@ -18,6 +17,7 @@ import '../../widgets/glass_button.dart';
+ import '../../widgets/glass_panel.dart';
+ import '../../widgets/mono_controls.dart';
+ import '../../widgets/obsidian_backdrop.dart';
++import '../../web/host_platform.dart';
+ 
+ enum _FirewallFilter { all, blocked, system }
+ 
+@@ -47,11 +47,10 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+   final TextEditingController _search = TextEditingController();
+   List<_FirewallApp> _apps = const <_FirewallApp>[];
+   bool _loading = true;
+-  bool _browsing = false;
+   String _query = '';
+   _FirewallFilter _filter = _FirewallFilter.all;
+ 
+-  bool get _isWindows => !kIsWeb && Platform.isWindows;
++  bool get _isWindows => Platform.isWindows;
+   bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+ 
+   @override
+@@ -71,7 +70,6 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+       return true;
+     }
+     final lowerId = id.toLowerCase();
+-    final lowerLabel = label.toLowerCase();
+     if (_isAndroid) {
+       return lowerId.startsWith('android.') ||
+           lowerId.startsWith('com.android.') ||
+@@ -81,10 +79,7 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+           lowerId.startsWith('com.mediatek.');
+     }
+     if (_isWindows) {
+-      final normalized = id.replaceAll('/', '\\').toLowerCase();
+-      return normalized.contains('\\windows\\') ||
+-          lowerLabel.contains('microsoft') ||
+-          lowerLabel.contains('windows');
++      return lowerId == 'umbrel';
+     }
+     return false;
+   }
+@@ -140,37 +135,6 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+     }
+   }
+ 
+-  Future<void> _browseExecutable() async {
+-    if (_browsing) {
+-      return;
+-    }
+-    setState(() => _browsing = true);
+-    try {
+-      final path = await rust.windowsPickExecutable();
+-      if (path != null && path.isNotEmpty) {
+-        final name = path.split(Platform.pathSeparator).last;
+-        if (mounted) {
+-          setState(() {
+-            _apps = <_FirewallApp>[
+-              ..._apps.where((entry) => entry.id.toLowerCase() != path.toLowerCase()),
+-              _FirewallApp(
+-                id: path,
+-                label: name,
+-                system: _isSystemApp(path, name),
+-              ),
+-            ];
+-          });
+-        }
+-      }
+-    } catch (error) {
+-      debugPrint('Executable picker failed: $error');
+-    } finally {
+-      if (mounted) {
+-        setState(() => _browsing = false);
+-      }
+-    }
+-  }
+-
+   Future<void> _setWifi(FirewallController firewall, _FirewallApp app, bool allow) async {
+     if (allow && firewall.allowsMobile(app.id)) {
+       await firewall.remove(app.id);
+@@ -360,7 +324,7 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+                     ),
+                     const SizedBox(height: 12),
+                     VText(
+-                      'Turn Wi-Fi or Mobile Data off to block an app on that network. Both on keeps it allowed.',
++                      'Left switch: internet. Right switch: your local network. Turn one off to block the app there. Apps that use the host network are not listed.',
+                       style: AppTypography.ui(
+                         10.5,
+                         FontWeight.w400,
+@@ -422,15 +386,6 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+                             ),
+                           ),
+                         ),
+-                        if (_isWindows) ...[
+-                          const SizedBox(width: 8),
+-                          GlassButton(
+-                            label: 'Browse .exe',
+-                            icon: Icons.folder_open_rounded,
+-                            busy: _browsing,
+-                            onPressed: _browsing ? null : _browseExecutable,
+-                          ),
+-                        ],
+                       ],
+                     ),
+                     if (_isWindows &&
+@@ -438,7 +393,7 @@ class _AppFirewallScreenState extends State<AppFirewallScreen> {
+                         firewall.windowsStatus!.elevated == false) ...[
+                       const SizedBox(height: 8),
+                       VText(
+-                        'Administrator access is required to enforce Windows Firewall rules.',
++                        'The Vesper engine needs root access to enforce firewall rules.',
+                         style: AppTypography.ui(
+                           10,
+                           FontWeight.w400,
+@@ -564,20 +519,22 @@ class _FirewallAppRow extends StatelessWidget {
+           const SizedBox(width: 8),
+           _TogglePill(
+             key: Key('wifiToggle_${app.id}'),
+-            icon: Icons.wifi_rounded,
+-            blockedIcon: Icons.wifi_off_rounded,
++            icon: Icons.public_rounded,
++            blockedIcon: Icons.public_off_rounded,
+             allowed: allowWifi,
+-            semanticLabel: allowWifi ? 'Wi-Fi allowed' : 'Wi-Fi blocked',
++            semanticLabel: allowWifi ? 'Internet allowed' : 'Internet blocked',
+             onChanged: onWifi,
+           ),
+           const SizedBox(width: 6),
+           _TogglePill(
+             key: Key('mobileToggle_${app.id}'),
+-            icon: Icons.signal_cellular_alt_rounded,
+-            blockedIcon: Icons.signal_cellular_off_rounded,
++            icon: Icons.lan_rounded,
++            blockedIcon: Icons.lan_outlined,
+             allowed: allowMobile,
+             semanticLabel:
+-                allowMobile ? 'Mobile Data allowed' : 'Mobile Data blocked',
++                allowMobile
++                ? 'Local network allowed'
++                : 'Local network blocked',
+             onChanged: onMobile,
+           ),
+         ],
+diff --git a/app/lib/features/home/home_screen.dart b/app/lib/features/home/home_screen.dart
+index 052baf9..2966da6 100644
+--- a/app/lib/features/home/home_screen.dart
++++ b/app/lib/features/home/home_screen.dart
+@@ -1,5 +1,4 @@
+-import 'package:flutter/foundation.dart'
+-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
++import 'package:flutter/foundation.dart' show TargetPlatform;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+@@ -28,6 +27,7 @@ import '../connect/dns_racer_sheet.dart';
+ import '../firewall/app_firewall_screen.dart';
+ import '../../l10n/v_text.dart';
+ import '../../l10n/app_locale.dart';
++import '../../web/host_platform.dart';
+ 
+ String _friendlyTunnelError(TunnelSnapshot snapshot) {
+   final raw = snapshot.message?.trim() ?? '';
+@@ -41,7 +41,7 @@ String _friendlyTunnelError(TunnelSnapshot snapshot) {
+       lower.contains('wintun') ||
+       lower.contains('access is denied') ||
+       lower.contains('tun mode')) {
+-    return 'Administrator access needed for TUN mode';
++    return 'The Vesper engine needs root access';
+   }
+   if (lower.contains('vpn permission') ||
+       lower.contains('permission_denied') ||
+@@ -527,14 +527,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+                                 const SizedBox(height: 10),
+                                 GlassButton(
+                                   label: AppLocale.tr(
+-                                    'Enable administrator mode',
++                                    'Check again',
+                                   ),
+                                   icon: Icons.admin_panel_settings_outlined,
+-                                  onPressed: () => windows.relaunchElevated(
+-                                    start: dns.requiresElevation
+-                                        ? 'dns'
+-                                        : 'connect',
+-                                  ),
++                                  onPressed: windows.refresh,
+                                 ),
+                                 const SizedBox(height: 8),
+                                 ConstrainedBox(
+@@ -543,7 +539,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+                                   ),
+                                   child: VText(
+                                     AppLocale.tr(
+-                                      'Administrator access is required to route Windows DNS or create the Wintun TUN adapter.',
++                                      'The Vesper engine container needs root and the network permissions from the app package. Reinstalling the app restores them.',
+                                     ),
+                                     textAlign: TextAlign.center,
+                                     style: AppTypography.ui(
+@@ -585,7 +581,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+                                           : 'Tap to activate DNS Shield')
+                                     : (vpnConnected
+                                           ? 'Tap to disconnect'
+-                                          : 'Tap to protect this device'),
++                                          : 'Tap to protect this Umbrel'),
+                                 style: AppTypography.ui(
+                                   10.5,
+                                   FontWeight.w400,
+diff --git a/app/lib/features/locations/private_vault_view.dart b/app/lib/features/locations/private_vault_view.dart
+index 6547ef4..e457f0b 100644
+--- a/app/lib/features/locations/private_vault_view.dart
++++ b/app/lib/features/locations/private_vault_view.dart
+@@ -1,6 +1,4 @@
+-import 'dart:io';
+ 
+-import 'package:flutter/foundation.dart' show kIsWeb;
+ import 'package:flutter/services.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+@@ -20,6 +18,8 @@ import '../../widgets/section_label.dart';
+ import '../../widgets/status_banner.dart';
+ import '../../l10n/v_text.dart';
+ import '../../l10n/app_locale.dart';
++import '../../web/browser.dart' as browser;
++import '../../web/host_platform.dart';
+ 
+ class PrivateVaultView extends StatelessWidget {
+   const PrivateVaultView({
+@@ -43,7 +43,7 @@ class PrivateVaultView extends StatelessWidget {
+           PageHeader(
+             eyebrow: 'Your private servers',
+             title: 'Private Servers',
+-            subtitle: 'Connect your own endpoint. Credentials stay encrypted on this device.',
++            subtitle: 'Connect your own endpoint. Credentials stay encrypted on this Umbrel.',
+             trailing: GlassIconButton(
+               icon: Icons.public_rounded,
+               tooltip: AppLocale.tr('Public directory'),
+@@ -67,10 +67,10 @@ class PrivateVaultView extends StatelessWidget {
+                       : () => _importClipboard(context, vault, preferences),
+                 ),
+                 GlassButton(
+-                  label: (!kIsWeb && Platform.isWindows)
++                  label: (Platform.isWindows)
+                       ? 'Import QR image'
+                       : 'Scan QR code',
+-                  icon: (!kIsWeb && Platform.isWindows)
++                  icon: (Platform.isWindows)
+                       ? Icons.image_outlined
+                       : Icons.qr_code_scanner_rounded,
+                   busy: vault.importing,
+@@ -78,7 +78,7 @@ class PrivateVaultView extends StatelessWidget {
+                       ? null
+                       : () => _scanQr(context, vault, preferences),
+                 ),
+-                if (!kIsWeb && Platform.isWindows)
++                if (Platform.isWindows)
+                   GlassButton(
+                     label: 'QR from clipboard',
+                     icon: Icons.content_paste_search_rounded,
+@@ -178,11 +178,11 @@ class PrivateVaultView extends StatelessWidget {
+     PrivateVaultController vault,
+     PreferencesController preferences,
+   ) async {
+-    final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
+-    if (!context.mounted) {
++    final pasted = await browser.pasteText();
++    if (!context.mounted || pasted == null) {
+       return;
+     }
+-    final text = clipboard?.text?.trim() ?? '';
++    final text = pasted.trim();
+     if (text.isEmpty) {
+       _snack(context, 'The clipboard does not contain import text.');
+       return;
+@@ -195,9 +195,9 @@ class PrivateVaultView extends StatelessWidget {
+     PrivateVaultController vault,
+     PreferencesController preferences,
+   ) async {
+-    if (!kIsWeb && Platform.isWindows) {
++    if (Platform.isWindows) {
+       try {
+-        final path = await rust.windowsPickImage();
++        final path = await browser.pickImage();
+         if (path == null || path.isEmpty) {
+           return;
+         }
+@@ -236,12 +236,12 @@ class PrivateVaultView extends StatelessWidget {
+     PreferencesController preferences,
+   ) async {
+     try {
+-      final text = await rust.windowsImportQrClipboard();
+-      if (!context.mounted) {
++      final image = await browser.pasteImage();
++      if (image == null) {
+         return;
+       }
+-      if (text == null || text.trim().isEmpty) {
+-        _snack(context, 'The clipboard does not contain a QR image.');
++      final text = await rust.windowsDecodeQrImage(path: image);
++      if (!context.mounted) {
+         return;
+       }
+       await _importText(context, vault, preferences, text, 'QR');
+@@ -379,7 +379,7 @@ class PrivateVaultView extends StatelessWidget {
+           style: AppTypography.ui(16, FontWeight.w600),
+         ),
+         content: VText(
+-          'The sealed credentials will be removed from this device.',
++          'The sealed credentials will be removed from this Umbrel.',
+           style: AppTypography.ui(
+             12,
+             FontWeight.w400,
+diff --git a/app/lib/features/onboarding/onboarding_gate.dart b/app/lib/features/onboarding/onboarding_gate.dart
+index 18b7d87..0bf15a3 100644
+--- a/app/lib/features/onboarding/onboarding_gate.dart
++++ b/app/lib/features/onboarding/onboarding_gate.dart
+@@ -1,4 +1,3 @@
+-import 'dart:io';
+ 
+ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+ import 'package:material_ui/material_ui.dart';
+@@ -16,6 +15,7 @@ import '../../theme/app_typography.dart';
+ import '../../widgets/obsidian_backdrop.dart';
+ import 'onboarding_screen.dart';
+ import 'onboarding_windows.dart';
++import '../../web/host_platform.dart';
+ 
+ class OnboardingGate extends StatefulWidget {
+   const OnboardingGate({
+diff --git a/app/lib/features/onboarding/onboarding_screen.dart b/app/lib/features/onboarding/onboarding_screen.dart
+index acd964a..890a081 100644
+--- a/app/lib/features/onboarding/onboarding_screen.dart
++++ b/app/lib/features/onboarding/onboarding_screen.dart
+@@ -447,8 +447,8 @@ class _AgreementStep extends StatelessWidget {
+           ),
+           const SizedBox(height: 8),
+           VText(
+-            'DNS filtering runs entirely on your device, and the app verifies '
+-            'its version online through a signed update check.',
++            'DNS filtering runs entirely on your Umbrel, and the Umbrel App '
++            'Store delivers updates.',
+             style: AppTypography.ui(
+               12,
+               FontWeight.w400,
+diff --git a/app/lib/features/onboarding/onboarding_windows.dart b/app/lib/features/onboarding/onboarding_windows.dart
+index beb7752..c94f808 100644
+--- a/app/lib/features/onboarding/onboarding_windows.dart
++++ b/app/lib/features/onboarding/onboarding_windows.dart
+@@ -1,40 +1,25 @@
+-import 'dart:io';
+-
+-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+ 
+-import '../../core/app_config.dart';
+ import '../../core/windows_controller.dart';
+ import '../../l10n/app_locale.dart';
++import '../../src/rust/api.dart' as rust;
+ import '../../l10n/v_text.dart';
+ import '../../theme/app_colors.dart';
+ import '../../theme/app_typography.dart';
+ import '../../widgets/glass_panel.dart';
+ 
+-typedef WindowsSetupProbe = Future<bool> Function();
+-
++/// First-run checks for the Umbrel the engine runs on.
+ class WindowsSetupPanel extends StatefulWidget {
+-  const WindowsSetupPanel({
+-    super.key,
+-    this.serviceProbe,
+-    this.firewallProbe,
+-    this.notificationsProbe,
+-  });
+-
+-  final WindowsSetupProbe? serviceProbe;
+-  final WindowsSetupProbe? firewallProbe;
+-  final WindowsSetupProbe? notificationsProbe;
++  const WindowsSetupPanel({super.key});
+ 
+   @override
+   State<WindowsSetupPanel> createState() => _WindowsSetupPanelState();
+ }
+ 
+ class _WindowsSetupPanelState extends State<WindowsSetupPanel> {
+-  bool _serviceActive = false;
+-  bool _firewallReady = false;
+-  bool _notificationsReady = false;
+-  bool _elevated = false;
++  bool _tunnelReady = false;
++  bool _appsReady = false;
+   bool _launchAtStartup = false;
+   bool _busyStartup = false;
+   bool _probed = false;
+@@ -50,72 +35,27 @@ class _WindowsSetupPanelState extends State<WindowsSetupPanel> {
+     try {
+       await controller.refresh();
+     } catch (_) {}
+-    final service = await _probeService();
+-    final firewall = await _probeFirewall();
+-    final notifications = await _probeNotifications();
++    var apps = false;
++    try {
++      await rust.windowsInstalledApps();
++      apps = true;
++    } catch (_) {}
+     if (!mounted) {
+       return;
+     }
+     setState(() {
+-      _serviceActive = service;
+-      _firewallReady = firewall;
+-      _notificationsReady = notifications;
+-      _elevated = controller.elevated;
++      final status = controller.status;
++      _tunnelReady =
++          status != null &&
++          status.elevated &&
++          status.enginePresent &&
++          status.wintunPresent;
++      _appsReady = apps;
+       _launchAtStartup = controller.status?.launchAtStartup ?? false;
+       _probed = true;
+     });
+   }
+ 
+-  Future<bool> _probeService() async {
+-    final probe = widget.serviceProbe;
+-    if (probe != null) {
+-      return probe();
+-    }
+-    try {
+-      final result = await Process.run('sc', ['query', 'VesperCoreService']);
+-      return result.exitCode == 0 &&
+-          '${result.stdout}'.toUpperCase().contains('RUNNING');
+-    } catch (_) {
+-      return false;
+-    }
+-  }
+-
+-  Future<bool> _probeFirewall() async {
+-    final probe = widget.firewallProbe;
+-    if (probe != null) {
+-      return probe();
+-    }
+-    try {
+-      final result = await Process.run('sc', ['query', 'MpsSvc']);
+-      return result.exitCode == 0 &&
+-          '${result.stdout}'.toUpperCase().contains('RUNNING');
+-    } catch (_) {
+-      return false;
+-    }
+-  }
+-
+-  Future<bool> _probeNotifications() async {
+-    final probe = widget.notificationsProbe;
+-    if (probe != null) {
+-      return probe();
+-    }
+-    try {
+-      final plugin = FlutterLocalNotificationsPlugin();
+-      return await plugin.initialize(
+-            settings: const InitializationSettings(
+-              windows: WindowsInitializationSettings(
+-                appName: 'Vesper',
+-                appUserModelId: kWindowsAppUserModelId,
+-                guid: kWindowsToastActivatorGuid,
+-              ),
+-            ),
+-          ) ??
+-          false;
+-    } catch (_) {
+-      return false;
+-    }
+-  }
+-
+   Future<void> _toggleStartup() async {
+     if (_busyStartup) {
+       return;
+@@ -136,22 +76,8 @@ class _WindowsSetupPanelState extends State<WindowsSetupPanel> {
+     });
+   }
+ 
+-  String get _protectionLabel {
+-    if (_serviceActive) {
+-      return AppLocale.tr('Service Active');
+-    }
+-    if (_elevated) {
+-      return AppLocale.tr('Administrator');
+-    }
+-    return AppLocale.tr('UAC on connect');
+-  }
+-
+-  String get _readinessLabel {
+-    if (_firewallReady && _notificationsReady) {
+-      return AppLocale.tr('Ready');
+-    }
+-    return AppLocale.tr('Check Windows Security');
+-  }
++  String _label(bool ready) =>
++      AppLocale.tr(ready ? 'Ready' : 'Not available');
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -159,12 +85,12 @@ class _WindowsSetupPanelState extends State<WindowsSetupPanel> {
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [
+         VText(
+-          'Windows setup & permissions',
++          'Your Umbrel is set up',
+           style: AppTypography.ui(22, FontWeight.w600, height: 1.15),
+         ),
+         const SizedBox(height: 6),
+         VText(
+-          'Vesper needs these to protect you from the first connect.',
++          'Vesper checked what it needs to protect your Umbrel.',
+           style: AppTypography.ui(
+             12,
+             FontWeight.w400,
+@@ -176,32 +102,30 @@ class _WindowsSetupPanelState extends State<WindowsSetupPanel> {
+         _SetupRow(
+           key: const Key('onboardingProtectionRow'),
+           icon: Icons.shield_outlined,
+-          title: 'Full-System Protection Service',
++          title: 'Whole-Umbrel tunnel',
+           body:
+-              'Runs the encrypted tunnel and system DNS with zero prompts '
+-              'after install.',
+-          status: _protectionLabel,
+-          ready: _serviceActive || _elevated,
++              'Sends the traffic of umbrelOS and all its apps through the VPN.',
++          status: _label(_tunnelReady),
++          ready: _tunnelReady,
+           busy: !_probed,
+         ),
+         const SizedBox(height: 10),
+         _SetupRow(
+           key: const Key('onboardingReadinessRow'),
+-          icon: Icons.notifications_none_rounded,
+-          title: 'Windows Firewall & Notifications',
++          icon: Icons.apps_rounded,
++          title: 'App Firewall & bypass',
+           body:
+-              'Firewall service, toast alerts and update notifications '
+-              'readiness.',
+-          status: _readinessLabel,
+-          ready: _firewallReady && _notificationsReady,
++              'Lets you block single Umbrel apps or keep them off the VPN.',
++          status: _label(_appsReady),
++          ready: _appsReady,
+           busy: !_probed,
+         ),
+         const SizedBox(height: 10),
+         _SetupRow(
+           key: const Key('onboardingStartupRow'),
+           icon: Icons.power_settings_new_rounded,
+-          title: 'Launch Vesper at Windows Startup',
+-          body: 'Optional. Starts Vesper minimized with Windows.',
++          title: 'Connect when the Umbrel starts',
++          body: 'Optional. Resumes your last connection after a restart.',
+           status: _launchAtStartup
+               ? AppLocale.tr('On')
+               : AppLocale.tr('Off'),
+diff --git a/app/lib/features/shell/app_shell.dart b/app/lib/features/shell/app_shell.dart
+index 865fb5d..68c6211 100644
+--- a/app/lib/features/shell/app_shell.dart
++++ b/app/lib/features/shell/app_shell.dart
+@@ -1,8 +1,7 @@
+ import 'dart:async';
+ import 'dart:ui' show AppExitResponse;
+ 
+-import 'package:flutter/foundation.dart'
+-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
++import 'package:flutter/foundation.dart' show TargetPlatform;
+ import 'package:flutter/services.dart' show MethodCall;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:provider/provider.dart';
+@@ -29,6 +28,7 @@ import '../../widgets/socials_sheet.dart';
+ import '../locations/locations_screen.dart';
+ import '../../widgets/update_warning_banner.dart';
+ import '../../l10n/v_text.dart';
++import '../../web/host_platform.dart';
+ 
+ class AppShell extends StatefulWidget {
+   const AppShell({super.key, this.startupAction});
+@@ -441,9 +441,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+ 
+   @override
+   Future<AppExitResponse> didRequestAppExit() async {
+-    if (defaultTargetPlatform != TargetPlatform.android) {
+-      await _shutdownNetwork();
+-    }
+     return AppExitResponse.exit;
+   }
+ 
+diff --git a/app/lib/main.dart b/app/lib/main.dart
+index a2145b4..b8d46d7 100644
+--- a/app/lib/main.dart
++++ b/app/lib/main.dart
+@@ -1,11 +1,8 @@
+ import 'dart:async';
+-import 'dart:io';
+ 
+ import 'package:flutter/services.dart';
+ 
+ import 'package:material_ui/material_ui.dart';
+-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+-    show ExternalLibrary;
+ 
+ import 'app.dart';
+ import 'core/app_services.dart';
+@@ -31,14 +28,15 @@ Future<void> main(List<String> args) async {
+     ),
+   );
+   try {
+-    await RustLib.init(externalLibrary: _externalLibrary());
+-    final core = await rust_api.initCore(appDataDir: _appDataDirectory());
++    await RustLib.init();
++    final core = await rust_api.initCore();
+     await _hydrateSocials();
+     final services = await AppServices.bootstrap(core);
+     final updateGate = UpdateGateController(
+       store: SecureUpdateStore(),
+       client: IoUpdateHttpClient(),
+-      enabled: Platform.isAndroid || Platform.isWindows,
++      // The Umbrel App Store delivers updates.
++      enabled: false,
+     );
+     unawaited(updateGate.start());
+     final startupAction = _startupAction(args);
+@@ -93,41 +91,3 @@ String? _startupAction(List<String> args) {
+   }
+   return null;
+ }
+-
+-ExternalLibrary? _externalLibrary() {
+-  final executable = File(Platform.resolvedExecutable);
+-  final separator = Platform.pathSeparator;
+-  if (Platform.isWindows) {
+-    final libraryPath = '${executable.parent.path}${separator}vpn_core.dll';
+-    if (!File(libraryPath).existsSync()) {
+-      throw StateError(
+-        'vpn_core.dll was not found next to ${executable.path}. '
+-        'The Windows CMake hook stages it for Debug, Profile and Release builds.',
+-      );
+-    }
+-    return ExternalLibrary.open(libraryPath);
+-  }
+-  if (Platform.isMacOS) {
+-    final contents = executable.parent.parent;
+-    final libraryPath =
+-        '${contents.path}${separator}Frameworks${separator}libvpn_core.dylib';
+-    if (!File(libraryPath).existsSync()) {
+-      throw StateError(
+-        'libvpn_core.dylib was not found in Contents/Frameworks. '
+-        'The macOS Run Script phase stages it during the Xcode build.',
+-      );
+-    }
+-    return ExternalLibrary.open(libraryPath);
+-  }
+-  return null;
+-}
+-
+-String? _appDataDirectory() {
+-  if (!Platform.isAndroid) {
+-    return null;
+-  }
+-  final cache = Directory.systemTemp;
+-  final appRoot = cache.parent;
+-  return '${appRoot.path}${Platform.pathSeparator}files'
+-      '${Platform.pathSeparator}vesper';
+-}
+diff --git a/app/lib/widgets/socials_sheet.dart b/app/lib/widgets/socials_sheet.dart
+index 3754823..dc368f7 100644
+--- a/app/lib/widgets/socials_sheet.dart
++++ b/app/lib/widgets/socials_sheet.dart
+@@ -1,5 +1,4 @@
+-import 'package:flutter/foundation.dart'
+-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
++import 'package:flutter/foundation.dart' show TargetPlatform;
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../core/social_links.dart';
+@@ -9,6 +8,7 @@ import '../theme/app_colors.dart';
+ import '../theme/app_typography.dart';
+ import 'glass_panel.dart';
+ import 'social_medallion.dart';
++import '../web/host_platform.dart';
+ 
+ Future<void> showSocialsSheet(
+   BuildContext context, {
+diff --git a/rust_core/Cargo.toml b/rust_core/Cargo.toml
+index ab3f9b8..278df98 100644
+--- a/rust_core/Cargo.toml
++++ b/rust_core/Cargo.toml
+@@ -63,8 +63,6 @@ x25519-dalek = { version = "2", features = ["static_secrets"], optional = true }
+ 
+ [target.'cfg(windows)'.dependencies]
+ winreg = { version = "0.52", optional = true }
+-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+-rqrr = "0.8"
+ windows-sys = { version = "0.59", optional = true, features = [
+     "Win32_Foundation",
+     "Win32_Networking_WinInet",
+@@ -83,6 +81,10 @@ windows-sys = { version = "0.59", optional = true, features = [
+     "Win32_UI_Shell",
+ ] }
+ 
++[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
++image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
++rqrr = "0.8"
++
+ [target.'cfg(target_os = "macos")'.dependencies]
+ security-framework = { version = "3", optional = true }
+ 
+diff --git a/rust_core/src/config_builder.rs b/rust_core/src/config_builder.rs
+index cb8b2a0..17cc25a 100644
+--- a/rust_core/src/config_builder.rs
++++ b/rust_core/src/config_builder.rs
+@@ -303,6 +303,9 @@ fn validate(spec: &BuildSpec) -> Result<(), ConfigError> {
+     Ok(())
+ }
+ 
++/// Where "Proxy only" listens for the Umbrel's apps and the local network.
++pub const LAN_PROXY_PORT: u16 = 17890;
++
+ fn inbounds_for(spec: &BuildSpec) -> Vec<Value> {
+     let mut inbounds = Vec::<Value>::new();
+     if spec.profile == InboundProfile::Desktop {
+@@ -312,6 +315,16 @@ fn inbounds_for(spec: &BuildSpec) -> Vec<Value> {
+             "listen": "127.0.0.1",
+             "listen_port": spec.mixed_port
+         }));
++        if cfg!(target_os = "linux") && spec.transport == TransportMode::Proxy {
++            // "Proxy only" on a server is useful when apps and other devices on
++            // the network can reach it; finish() limits it to private sources.
++            inbounds.push(json!({
++                "type": "mixed",
++                "tag": "lan-in",
++                "listen": "0.0.0.0",
++                "listen_port": LAN_PROXY_PORT
++            }));
++        }
+     }
+     if spec.transport == TransportMode::Tun {
+         let android = spec.profile == InboundProfile::Android;
+@@ -342,6 +355,17 @@ fn inbounds_for(spec: &BuildSpec) -> Vec<Value> {
+             tun["stack"] = json!(spec.tun_stack.as_deref().unwrap_or("system"));
+             tun["interface_name"] = json!("Vesper");
+         }
++        #[cfg(target_os = "linux")]
++        if !android {
++            // Docker hands out 172.17-31.x.x networks, so stay clear of them.
++            tun["interface_name"] = json!(crate::linux_net::TUN_NAME);
++            tun["address"] = if crate::linux_net::ipv6_enabled() {
++                json!(["198.18.0.1/30", "fdfe:dcba:9876::1/126"])
++            } else {
++                json!(["198.18.0.1/30"])
++            };
++            tun["stack"] = json!(spec.tun_stack.as_deref().unwrap_or("mixed"));
++        }
+         inbounds.push(tun);
+     }
+     inbounds
+@@ -393,6 +417,17 @@ fn finish(
+             "action": "reject"
+         }));
+     }
++    if inbounds.iter().any(|inbound| inbound["tag"] == "lan-in") {
++        rules.push(json!({
++            "type": "logical",
++            "mode": "and",
++            "rules": [
++                { "inbound": ["lan-in"] },
++                { "source_ip_is_private": true, "invert": true }
++            ],
++            "action": "reject"
++        }));
++    }
+     if spec.stealth {
+         rules.push(json!({
+             "action": "route-options",
+@@ -406,7 +441,19 @@ fn finish(
+             "sniffer": ["tls", "http", "quic"],
+             "timeout": "300ms"
+         }));
+-        rules.push(json!({ "protocol": "dns", "action": "hijack-dns" }));
++        rules.push(if cfg!(target_os = "linux") {
++            // The sniffers above do not detect DNS, so match the port as well.
++            // Otherwise a lookup sent to the router takes the private-address
++            // rule below and leaves outside the tunnel.
++            json!({
++                "type": "logical",
++                "mode": "or",
++                "rules": [{ "protocol": "dns" }, { "port": 53 }],
++                "action": "hijack-dns"
++            })
++        } else {
++            json!({ "protocol": "dns", "action": "hijack-dns" })
++        });
+         let (paths, names) = split_process_lists(&spec.direct_processes);
+         if !paths.is_empty() {
+             rules.push(json!({
+@@ -556,7 +603,11 @@ fn finish(
+ 
+ fn split_process_lists(entries: &[String]) -> (Vec<String>, Vec<String>) {
+     let mut paths = Vec::<String>::new();
+-    let mut names = vec!["sing-box.exe".to_string(), "vesper.exe".to_string()];
++    let mut names = if cfg!(target_os = "linux") {
++        Vec::new()
++    } else {
++        vec!["sing-box.exe".to_string(), "vesper.exe".to_string()]
++    };
+     for entry in entries {
+         let trimmed = entry.trim();
+         if trimmed.is_empty() {
+diff --git a/rust_core/src/dns_shield.rs b/rust_core/src/dns_shield.rs
+index 2d5cc46..4470664 100644
+--- a/rust_core/src/dns_shield.rs
++++ b/rust_core/src/dns_shield.rs
+@@ -277,6 +277,8 @@ pub fn remove_override(domain: String) -> Result<Vec<DnsOverride>> {
+     drop(store);
+     #[cfg(target_os = "windows")]
+     let _ = crate::windows_dns_server::remove_override(&domain);
++    #[cfg(target_os = "linux")]
++    let _ = crate::linux_dns::remove_override(&domain);
+     overrides()
+ }
+ 
+diff --git a/rust_core/src/engine.rs b/rust_core/src/engine.rs
+index 347fc57..c14de0c 100644
+--- a/rust_core/src/engine.rs
++++ b/rust_core/src/engine.rs
+@@ -17,7 +17,17 @@ pub const PINNED_ENGINE_SHA256: &str = "";
+ #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+ pub const PINNED_ENGINE_SHA256: &str = "";
+ 
++#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
++pub const PINNED_ENGINE_SHA256: &str =
++    "ad30edb02d7341fdadc7ec9d84e4a31206a001c6a6f99347bac3c3d1a18de39a";
++
++#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
++pub const PINNED_ENGINE_SHA256: &str =
++    "cddd50fa5f940a2cf5c88fd14a50d5644e940b5e0ff23161b74ce3f26ece8912";
++
+ #[cfg(not(any(
++    all(target_os = "linux", target_arch = "x86_64"),
++    all(target_os = "linux", target_arch = "aarch64"),
+     all(target_os = "windows", target_arch = "x86_64"),
+     all(target_os = "macos", target_arch = "aarch64"),
+     all(target_os = "macos", target_arch = "x86_64")
+@@ -118,6 +128,7 @@ pub fn inspect_engine(path: &Path) -> Result<EngineInfo> {
+         tun_capable: cfg!(any(
+             target_os = "windows",
+             target_os = "macos",
++            target_os = "linux",
+             target_os = "android"
+         )),
+         elevated: is_elevated(),
+@@ -178,7 +189,12 @@ pub fn is_elevated() -> bool {
+     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+ }
+ 
+-#[cfg(not(windows))]
++#[cfg(target_os = "linux")]
++pub fn is_elevated() -> bool {
++    unsafe { libc::geteuid() == 0 }
++}
++
++#[cfg(not(any(windows, target_os = "linux")))]
+ pub fn is_elevated() -> bool {
+     false
+ }
+diff --git a/rust_core/src/lib.rs b/rust_core/src/lib.rs
+index 7887493..788a2a9 100644
+--- a/rust_core/src/lib.rs
++++ b/rust_core/src/lib.rs
+@@ -34,11 +34,11 @@ pub mod private_vault;
+ #[cfg(feature = "ffi")]
+ pub mod prober;
+ #[cfg(feature = "ffi")]
+-mod runtime;
++pub mod runtime;
+ #[cfg(feature = "ffi")]
+ pub mod secrets;
+ #[cfg(feature = "ffi")]
+-mod store;
++pub mod store;
+ #[cfg(feature = "ffi")]
+ pub mod supervisor;
+ #[cfg(feature = "ffi")]
+@@ -74,9 +74,17 @@ mod dns_android;
+ mod api_windows;
+ #[cfg(all(feature = "ffi", target_os = "windows"))]
+ pub(crate) use api_windows as platform_api;
+-#[cfg(all(feature = "ffi", not(target_os = "windows")))]
++#[cfg(all(feature = "ffi", target_os = "linux"))]
++mod api_linux;
++#[cfg(all(feature = "ffi", target_os = "linux"))]
++pub mod linux_dns;
++#[cfg(all(feature = "ffi", target_os = "linux"))]
++pub mod linux_net;
++#[cfg(all(feature = "ffi", target_os = "linux"))]
++pub(crate) use api_linux as platform_api;
++#[cfg(all(feature = "ffi", not(any(target_os = "windows", target_os = "linux"))))]
+ mod api_stub;
+-#[cfg(all(feature = "ffi", not(target_os = "windows")))]
++#[cfg(all(feature = "ffi", not(any(target_os = "windows", target_os = "linux"))))]
+ pub(crate) use api_stub as platform_api;
+ 
+ pub use manifest::{
+diff --git a/rust_core/src/models.rs b/rust_core/src/models.rs
+index bbc1da2..32f5897 100644
+--- a/rust_core/src/models.rs
++++ b/rust_core/src/models.rs
+@@ -61,7 +61,11 @@ fn default_language() -> String {
+ }
+ 
+ fn default_transport_mode() -> String {
+-    "proxy".into()
++    if cfg!(target_os = "linux") {
++        "tun".into()
++    } else {
++        "proxy".into()
++    }
+ }
+ 
+ impl Default for Preferences {
+@@ -72,7 +76,7 @@ impl Default for Preferences {
+             kill_switch: false,
+             split_tunneling: false,
+             tunnel_mode: "fastest".into(),
+-            transport_mode: "proxy".into(),
++            transport_mode: default_transport_mode(),
+             manifest_url: option_env!("VESPER_DEFAULT_MANIFEST_URL")
+                 .map(str::to_string)
+                 .unwrap_or_else(crate::default_manifest_url),
+@@ -96,7 +100,7 @@ impl Preferences {
+             self.tunnel_mode = "fastest".into();
+         }
+         if !TRANSPORT_MODES.contains(&self.transport_mode.as_str()) {
+-            self.transport_mode = "proxy".into();
++            self.transport_mode = default_transport_mode();
+         }
+         self.app_language = "en".into();
+         if !STEALTH_MODES.contains(&self.stealth_mode.as_str()) {
+@@ -115,7 +119,7 @@ impl Preferences {
+             let package_style = name.len() <= 255
+                 && name
+                     .chars()
+-                    .all(|character| character.is_ascii_alphanumeric() || "._".contains(character));
++                    .all(|character| character.is_ascii_alphanumeric() || "._-".contains(character));
+             let path_style = name.contains('\\')
+                 && name
+                     .chars()
+diff --git a/rust_core/src/prober.rs b/rust_core/src/prober.rs
+index 83d2bd3..e4c2303 100644
+--- a/rust_core/src/prober.rs
++++ b/rust_core/src/prober.rs
+@@ -139,10 +139,35 @@ fn elapsed_ms(start: Instant) -> u32 {
+         .max(1)
+ }
+ 
++/// Opens the connection outside a running tunnel. The tunnel would accept every
++/// connection itself and make each server look 1 ms away.
++#[cfg(target_os = "linux")]
++async fn dial(host: &str, port: u16) -> std::io::Result<TcpStream> {
++    let mut last = None;
++    for address in tokio::net::lookup_host((host, port)).await? {
++        let socket = if address.is_ipv4() {
++            tokio::net::TcpSocket::new_v4()?
++        } else {
++            tokio::net::TcpSocket::new_v6()?
++        };
++        crate::linux_net::skip_tunnel(&socket);
++        match socket.connect(address).await {
++            Ok(stream) => return Ok(stream),
++            Err(error) => last = Some(error),
++        }
++    }
++    Err(last.unwrap_or_else(|| std::io::ErrorKind::NotFound.into()))
++}
++
++#[cfg(not(target_os = "linux"))]
++async fn dial(host: &str, port: u16) -> std::io::Result<TcpStream> {
++    TcpStream::connect((host, port)).await
++}
++
+ pub(crate) async fn measure_tcp(host: &str, port: u16, timeout: Duration) -> Result<u32> {
+     let start = Instant::now();
+     let connect = async {
+-        let stream = TcpStream::connect((host, port)).await?;
++        let stream = dial(host, port).await?;
+         stream.set_nodelay(true)?;
+         Ok::<(), std::io::Error>(())
+     };
+@@ -160,7 +185,7 @@ pub(crate) async fn measure_tls(
+ ) -> Result<u32> {
+     let start = Instant::now();
+     let handshake = async {
+-        let stream = TcpStream::connect((host, port)).await?;
++        let stream = dial(host, port).await?;
+         stream.set_nodelay(true)?;
+         let connector = TlsConnector::from(Arc::new(tls_config(false)?));
+         let _session = connector.connect(server_name(sni)?, stream).await?;
+@@ -192,7 +217,15 @@ pub(crate) async fn measure_quic(
+         } else {
+             "[::]:0".parse().expect("static IPv6 bind")
+         };
+-        let mut endpoint = quinn::Endpoint::client(bind)?;
++        let socket = std::net::UdpSocket::bind(bind)?;
++        #[cfg(target_os = "linux")]
++        crate::linux_net::skip_tunnel(&socket);
++        let mut endpoint = quinn::Endpoint::new(
++            quinn::EndpointConfig::default(),
++            None,
++            socket,
++            Arc::new(quinn::TokioRuntime),
++        )?;
+         let config =
+             quinn::ClientConfig::new(Arc::new(QuicClientConfig::try_from(tls_config(true)?)?));
+         endpoint.set_default_client_config(config);
+diff --git a/rust_core/src/supervisor.rs b/rust_core/src/supervisor.rs
+index 06b0b45..45f9805 100644
+--- a/rust_core/src/supervisor.rs
++++ b/rust_core/src/supervisor.rs
+@@ -31,6 +31,8 @@ const DOUBLE_HOP_ATTEMPT_BUDGET: Duration = Duration::from_millis(5500);
+ const WATCHDOG_TICK: Duration = Duration::from_millis(500);
+ const WATCHDOG_NOTE_HOLD: Duration = Duration::from_secs(4);
+ 
++const TUN_STACK_FALLBACK: bool = cfg!(any(windows, target_os = "linux"));
++
+ static WATCHDOG_GEN: AtomicU64 = AtomicU64::new(0);
+ 
+ struct TunnelRuntime {
+@@ -111,7 +113,7 @@ pub fn engine_support() -> crate::models::EngineSupport {
+             sha256: String::new(),
+             hash_verified: false,
+             masque_capable: false,
+-            tun_supported: cfg!(windows),
++            tun_supported: cfg!(any(windows, target_os = "linux")),
+             elevated: is_elevated(),
+             message: Some(format!("{error:#}")),
+         },
+@@ -165,6 +167,11 @@ pub async fn connect(
+             return retry;
+         }
+     }
++    #[cfg(target_os = "linux")]
++    if status.phase != "connected" {
++        crate::linux_net::purge_engine_rules();
++        let _ = crate::linux_net::set_tunnel(false);
++    }
+     status
+ }
+ 
+@@ -202,10 +209,14 @@ async fn connect_inner(
+     if transport == TransportMode::Tun && !is_elevated() {
+         return failure_status(
+             "elevation_required",
+-            "TUN mode needs Administrator elevation. Switch to Proxy · No Admin or relaunch elevated.",
++            if cfg!(target_os = "linux") {
++                "Routing the whole Umbrel needs the Vesper engine container to run as root."
++            } else {
++                "TUN mode needs Administrator elevation. Switch to Proxy · No Admin or relaunch elevated."
++            },
+         );
+     }
+-    if transport == TransportMode::Proxy && cfg!(not(windows)) {
++    if transport == TransportMode::Proxy && cfg!(not(any(windows, target_os = "linux"))) {
+         return failure_status(
+             "unsupported_transport",
+             "System proxy mode is implemented on Windows; use a native TUN backend on this platform.",
+@@ -606,7 +617,7 @@ async fn connect_global_pool(
+         // Windows TUN: if the default 'system' stack could not carry a single
+         // verified connection, retry the whole group once on gvisor + MTU 1280
+         // (the same fallback single-node attempts already get).
+-        if cfg!(windows)
++        if TUN_STACK_FALLBACK
+             && transport == TransportMode::Tun
+             && deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(5)
+         {
+@@ -814,7 +825,7 @@ async fn attempt(
+     runtime: &TunnelRuntime,
+     stealth: bool,
+ ) -> Result<Session, TunnelFailure> {
+-    let fallback_capable = transport == TransportMode::Tun && cfg!(windows);
++    let fallback_capable = transport == TransportMode::Tun && TUN_STACK_FALLBACK;
+     match attempt_variant(
+         mode,
+         transport,
+@@ -883,7 +894,8 @@ async fn attempt_variant(
+     } else {
+         None
+     };
+-    let direct_processes = if preferences.split_tunneling {
++    // On Linux whole apps bypass the tunnel through linux_net instead.
++    let direct_processes = if preferences.split_tunneling && cfg!(not(target_os = "linux")) {
+         preferences.excluded_packages.clone()
+     } else {
+         Vec::new()
+@@ -944,6 +956,8 @@ async fn attempt_variant(
+         const CREATE_NO_WINDOW: u32 = 0x08000000;
+         command.creation_flags(CREATE_NO_WINDOW);
+     }
++    prepare_engine_launch(transport)
++        .map_err(|error| TunnelFailure::fatal("network_rules", format!("{error:#}")))?;
+     let mut child = command.spawn().map_err(|error| {
+         let _ = std::fs::remove_file(&config_path);
+         TunnelFailure::new("engine_spawn", format!("{error:#}"))
+@@ -1173,7 +1187,8 @@ async fn attempt_group(
+     } else {
+         None
+     };
+-    let direct_processes = if preferences.split_tunneling {
++    // On Linux whole apps bypass the tunnel through linux_net instead.
++    let direct_processes = if preferences.split_tunneling && cfg!(not(target_os = "linux")) {
+         preferences.excluded_packages.clone()
+     } else {
+         Vec::new()
+@@ -1232,6 +1247,8 @@ async fn attempt_group(
+         const CREATE_NO_WINDOW: u32 = 0x08000000;
+         command.creation_flags(CREATE_NO_WINDOW);
+     }
++    prepare_engine_launch(transport)
++        .map_err(|error| TunnelFailure::fatal("network_rules", format!("{error:#}")))?;
+     let mut child = command.spawn().map_err(|error| {
+         let _ = std::fs::remove_file(&config_path);
+         TunnelFailure::new("engine_spawn", format!("{error:#}"))
+@@ -1408,7 +1425,7 @@ async fn activate_desktop_routing(
+     session: &mut Session,
+     kill_switch_requested: bool,
+ ) -> Result<(), TunnelFailure> {
+-    if session.transport == TransportMode::Proxy {
++    if session.transport == TransportMode::Proxy && cfg!(windows) {
+         let snapshot = match crate::windows_proxy::capture_system_proxy() {
+             Ok(snapshot) => snapshot,
+             Err(error) => {
+@@ -1462,7 +1479,13 @@ impl Session {
+             exit_country: Some(self.exit_country.clone()),
+             exit_city: self.exit_city.clone(),
+             warp: self.warp_active,
+-            mixed_port: Some(self.mixed_port),
++            mixed_port: Some(
++                if cfg!(target_os = "linux") && self.transport == TransportMode::Proxy {
++                    crate::config_builder::LAN_PROXY_PORT
++                } else {
++                    self.mixed_port
++                },
++            ),
+             engine_version: Some(crate::engine::PINNED_ENGINE_VERSION.into()),
+             started_at: Some(self.started_at),
+             message: self.status_note.clone(),
+@@ -1690,7 +1713,16 @@ async fn run_auto_heal(generation: u64) -> bool {
+ 
+ pub async fn disconnect() -> Result<TunnelStatus> {
+     let mut session = session_mutex().lock().await;
+-    match stop_session(&mut session).await {
++    let stopped = stop_session(&mut session).await;
++    #[cfg(target_os = "linux")]
++    {
++        // The kill switch outlives the engine (a crash must not leak), so it is
++        // only released here, on an explicit disconnect.
++        crate::linux_net::purge_engine_rules();
++        crate::linux_net::set_kill_switch(false)?;
++        crate::linux_net::set_tunnel(false)?;
++    }
++    match stopped {
+         Ok(()) => Ok(disconnected_status(None)),
+         Err(error) => bail!("disconnect completed with warnings: {error:#}"),
+     }
+@@ -1920,12 +1952,35 @@ async fn check_config(engine: &EngineInfo, path: &Path) -> Result<()> {
+     Ok(())
+ }
+ 
++/// Runs before every engine start: a previous engine that was killed on a
++/// timeout leaves its routing rules behind.
++fn prepare_engine_launch(transport: TransportMode) -> Result<()> {
++    #[cfg(target_os = "linux")]
++    {
++        crate::linux_net::purge_engine_rules();
++        crate::linux_net::set_tunnel(transport == TransportMode::Tun)?;
++    }
++    let _ = transport;
++    Ok(())
++}
++
+ async fn free_port() -> Result<u16> {
+     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+     Ok(listener.local_addr()?.port())
+ }
+ 
+ async fn stop_child(child: &mut Child) -> Result<()> {
++    // Ask first: sing-box removes its routes and rules on SIGTERM.
++    #[cfg(target_os = "linux")]
++    if let Some(pid) = child.id() {
++        unsafe { libc::kill(pid as i32, libc::SIGTERM) };
++        if tokio::time::timeout(Duration::from_secs(3), child.wait())
++            .await
++            .is_ok()
++        {
++            return Ok(());
++        }
++    }
+     let _ = child.start_kill();
+     tokio::time::timeout(Duration::from_secs(4), child.wait())
+         .await
+@@ -2017,7 +2072,13 @@ fn apply_kill_switch(runtime: &TunnelRuntime) -> Result<bool> {
+     Ok(true)
+ }
+ 
+-#[cfg(not(windows))]
++#[cfg(target_os = "linux")]
++fn apply_kill_switch(_runtime: &TunnelRuntime) -> Result<bool> {
++    crate::linux_net::set_kill_switch(true)?;
++    Ok(true)
++}
++
++#[cfg(not(any(windows, target_os = "linux")))]
+ fn apply_kill_switch(_runtime: &TunnelRuntime) -> Result<bool> {
+     Ok(false)
+ }

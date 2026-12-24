@@ -1,0 +1,45 @@
+version: "3.7"
+
+services:
+
+  app_proxy:
+    environment:
+      # The format here is: <app-id>_<docker-service-name>_1
+      APP_HOST: crossbow-vesper_web_1
+      APP_PORT: 8080
+
+  # The interface. It has no rights of its own and only talks to the engine's socket.
+  web:
+    # Digest pin: refresh after each image build (see README "Updating Vesper").
+    image: ghcr.io/crossbowcraft13/vesper:1.1.0
+    command: ["web"]
+    user: "1000:1000"
+    restart: on-failure
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [engine]
+    volumes:
+      - ${APP_DATA_DIR}/data/run:/run/vesper
+
+  # The VPN. It works on the Umbrel's own network, so that the routes, DNS and firewall
+  # rules it sets apply to umbrelOS and every app.
+  engine:
+    image: ghcr.io/crossbowcraft13/vesper:1.1.0
+    command: ["engine"]
+    network_mode: host
+    restart: on-failure
+    # SIGTERM removes the tunnel, routes and firewall rules; give it time.
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, SETGID, KILL, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VESPER_APP_ID: crossbow-vesper
+    volumes:
+      - ${APP_DATA_DIR}/data/vesper:/data
+      - ${APP_DATA_DIR}/data/run:/run/vesper
+      # Used to look up which apps are running and their addresses.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
