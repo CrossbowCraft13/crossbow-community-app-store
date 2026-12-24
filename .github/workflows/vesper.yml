@@ -45,3 +45,14 @@ jobs:
             ${{ env.IMAGE }}:${{ steps.ver.outputs.app }}
           cache-from: type=gha,scope=vesper
           cache-to: type=gha,scope=vesper,mode=max
+
+      - name: Check the published image
+        run: |
+          vesper/tools/smoke.sh ${{ env.IMAGE }}:${{ steps.ver.outputs.app }} linux/amd64
+          vesper/tools/smoke.sh ${{ env.IMAGE }}:${{ steps.ver.outputs.app }} linux/arm64
+
+      # Informational: depends on Cloudflare and on volunteers' servers.
+      - name: Connect for real
+        continue-on-error: true
+        timeout-minutes: 5
+        run: ONLINE=1 vesper/tools/smoke.sh ${{ env.IMAGE }}:${{ steps.ver.outputs.app }} linux/amd64

@@ -9,6 +9,7 @@ Dockerfile              checks out the pinned upstream commit, applies the files
 patches/umbrelos.patch  changes to upstream files
 overlay/                new files, copied over the upstream tree
 tools/gen_bridge.py     generates the browser-to-core calls (both ends) from the Rust API
+tools/smoke.sh          starts the published image and checks it (run by GitHub Actions)
 ```
 
 ## How it works
