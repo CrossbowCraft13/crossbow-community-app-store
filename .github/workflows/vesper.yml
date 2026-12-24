@@ -69,3 +69,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: ONLINE=1 vesper/tools/smoke.sh ${{ env.IMAGE }}:${{ needs.build.outputs.version }}
+
+      - name: Try a phone behind a Tailscale exit node
+        if: matrix.runner == 'ubuntu-latest'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: vesper/tools/exit-node-test.sh ${{ env.IMAGE }}:${{ needs.build.outputs.version }}
