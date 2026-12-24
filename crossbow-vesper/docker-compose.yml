@@ -11,7 +11,7 @@ services:
   # The interface. It has no rights of its own and only talks to the engine's socket.
   web:
     # Digest pin: refresh after each image build (see README "Updating Vesper").
-    image: ghcr.io/crossbowcraft13/vesper:1.1.0
+    image: ghcr.io/crossbowcraft13/vesper:1.1.0@sha256:1ae3f333ebc38a5cf9b456d30850425370cb8df074b33a610df1ec4069b9b3a4
     command: ["web"]
     user: "1000:1000"
     restart: on-failure
@@ -25,7 +25,7 @@ services:
   # The VPN. It works on the Umbrel's own network, so that the routes, DNS and firewall
   # rules it sets apply to umbrelOS and every app.
   engine:
-    image: ghcr.io/crossbowcraft13/vesper:1.1.0
+    image: ghcr.io/crossbowcraft13/vesper:1.1.0@sha256:1ae3f333ebc38a5cf9b456d30850425370cb8df074b33a610df1ec4069b9b3a4
     command: ["engine"]
     network_mode: host
     restart: on-failure
