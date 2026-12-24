@@ -1,18 +1,17 @@
 #!/bin/bash
 # Starts a published image the way the app does, but in a network of its own instead of the
-# host's, and checks the parts that need the finished image: smoke.sh <image> [platform]
+# host's, and checks the parts that need the finished image: smoke.sh <image>
 # With ONLINE=1 it also connects for real, through WARP and through a free server.
 set -euo pipefail
-image=$1 platform=${2:-linux/amd64}
-run="docker run --platform $platform"
+image=$1
 work=$(mktemp -d) && mkdir "$work"/{data,run} && chmod -R 777 "$work"
 trap 'docker logs vsp-engine 2>&1 | cut -c1-400 | tail -20; docker rm -f vsp-engine vsp-web >/dev/null 2>&1; true' EXIT
 
-$run -d --name vsp-engine --cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SETGID \
+docker run -d --name vsp-engine --cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SETGID \
   --cap-add KILL --cap-add DAC_OVERRIDE --security-opt no-new-privileges --device /dev/net/tun \
   -v "$work/data:/data" -v "$work/run:/run/vesper" \
   -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" engine >/dev/null
-$run -d --name vsp-web --user 1000:1000 --read-only --cap-drop ALL -p 127.0.0.1:18080:8080 \
+docker run -d --name vsp-web --user 1000:1000 --read-only --cap-drop ALL -p 127.0.0.1:18080:8080 \
   -v "$work/run:/run/vesper" "$image" web >/dev/null
 
 base=http://127.0.0.1:18080
