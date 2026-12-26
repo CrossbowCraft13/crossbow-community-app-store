@@ -46,6 +46,7 @@ jobs:
           push: true
           build-args: |
             HORIZON_VERSION=${{ steps.ver.outputs.horizon }}
+            APP_VERSION=${{ steps.ver.outputs.app }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ steps.ver.outputs.app }}

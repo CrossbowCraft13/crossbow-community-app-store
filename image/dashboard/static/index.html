@@ -484,7 +484,8 @@ async function deleteServer() {
 function renderApp() {
   app.replaceChildren();
   const header = el("div", {class:"row", style:"align-items:center; justify-content:space-between"},
-    el("h1", {}, "⛏️ Horizon Server", el("span", {class:"muted", style:"font-size:12px; font-weight:400"}, state.release || "")),
+    el("h1", {}, "⛏️ Horizon Server", el("span", {class:"muted", style:"font-size:12px; font-weight:400"},
+      "v" + (state.app_version || "?") + " · " + (state.release || ""))),
     el("div", {class:"row", style:"align-items:center"},
       el("span", {id:"server-bar"}),
       el("span", {id:"phase-badge"}),

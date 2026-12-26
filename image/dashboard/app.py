@@ -1415,6 +1415,7 @@ class Handler(BaseHTTPRequestHandler):
             "resources": find_prepared_resources(),
             "api_address": api_addr,
             "password_required": bool(DASH_PASSWORD),
+            "app_version": os.environ.get("APP_VERSION", "dev"),
             "playit": pstate,
             "toggles": dict(server_state().get("toggles") or {}),
             "rules": game_rule_defaults,

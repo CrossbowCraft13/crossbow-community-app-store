@@ -31,6 +31,8 @@ RUN mkdir -p /opt/playit \
 # from that GitHub release and checked against its SHA256SUMS before install (the installer's
 # catalog only lists the moving nightly, but its --archive path takes any tarball).
 ARG HORIZON_VERSION=nightly
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 COPY image/dashboard /opt/dashboard
 ADD https://dl.playhorizon.dev/install/install.sh /tmp/install.sh
 RUN chmod +x /tmp/install.sh \

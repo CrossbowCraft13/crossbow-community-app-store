@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: gaming
 name: Horizon Minecraft Server
-version: 2026.12.20
+version: 2026.12.21
 tagline: Host a Minecraft server without Java — Horizon, rewritten in Rust
 description: >-
   Run a Minecraft: Java Edition 26.3 dedicated server powered by Horizon — Minecraft rewritten
@@ -24,9 +24,9 @@ description: >-
   playit address. By default the whitelist is on and every player signs in with their
   Minecraft account.
 releaseNotes: >-
-  Import and export servers: download any server as a zip (world, settings, icon, player
-  lists) from its row on the overview, and import it back - or bring in a vanilla server
-  folder zip; it is converted automatically and joins your server list.
+  Brings the import/export buttons that the previous version was published without (a store
+  timing issue: some installs of 2026.12.20 shipped the old image under the new version
+  number). The dashboard header now shows the app version.
 
 developer: Horizon contributors (playhorizon.dev)
 website: https://playhorizon.dev
