@@ -28,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from http import HTTPStatus
@@ -681,6 +682,167 @@ def taken_ports(exclude=None):
     return ports
 
 
+# ------------------------------------------------------- server import / export
+
+# folders that are rebuilt or shared (game files, backups, logs) — not worth shipping
+EXPORT_EXCLUDE = {"backups", "logs", "resources", ".horizon", "cache", "replaced-backups"}
+
+
+def next_free_port(start=25565):
+    used = taken_ports()
+    port = start
+    while port in used:
+        port += 1
+    return port
+
+
+def slugify(name):
+    s = re.sub(r"[^a-z0-9-]+", "-", (name or "").lower()).strip("-")
+    return s[:24]
+
+
+def export_server_zip(name):
+    """Zip one server (world, settings, icon, player lists — no backups/logs/game files)
+    into a temp file; the caller streams and unlinks it."""
+    dir_ = server_dir(name)
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip", dir="/tmp")
+    tmp.close()
+    with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
+        for root, dirs, files in os.walk(dir_):
+            dirs[:] = sorted(d for d in dirs if d not in EXPORT_EXCLUDE)
+            for fn in sorted(files):
+                p = os.path.join(root, fn)
+                arc = os.path.relpath(p, dir_)
+                zf.write(p, arc)
+    return tmp.name
+
+
+def inspect_server_zip(zip_path):
+    """Look inside an uploaded/dropped zip: does it carry a server, and under which folder
+    name? Returns (ok, message, {"world_dir": str|None, "has_toml": bool})."""
+    try:
+        zf = zipfile.ZipFile(zip_path)
+    except zipfile.BadZipFile:
+        return False, "that file is not a valid zip archive", {}
+    with zf:
+        names = [n for n in zf.namelist() if not n.endswith("/")]
+        if not names:
+            return False, "the zip is empty", {}
+        # if everything sits in one top folder, look past it
+        tops = {n.split("/")[0] for n in names}
+        prefix = tops.pop() + "/" if len(tops) == 1 and any("/" in n for n in names) else ""
+        names = [n[len(prefix):] for n in names]
+        has_toml = "server.toml" in names
+        has_props = "server.properties" in names
+        world_dirs = sorted({n.split("/")[0] for n in names if n.endswith("/level.dat")})
+        world_name = None
+        if has_toml:
+            m = re.search(r'^\s*name\s*=\s*"([^"]+)"', zf.read(prefix + "server.toml").decode(errors="replace"), re.M)
+            if m:
+                world_name = m.group(1).strip()
+        if not world_name and has_props:
+            m = re.search(r"^level-name=(.*)$", zf.read(prefix + "server.properties").decode(errors="replace"), re.M)
+            if m:
+                world_name = m.group(1).strip()
+        if not world_name and world_dirs:
+            world_name = world_dirs[0]
+        if world_name and world_name not in world_dirs:
+            world_dirs.append(world_name)
+        if not (has_toml or (has_props and world_dirs)):
+            return False, ("this zip does not look like a server: it needs server.toml (a Horizon "
+                           "export) or a world folder with server.properties (a vanilla server)"), {}
+        return True, "", {"world_dir": world_name, "world_dirs": world_dirs,
+                           "has_toml": has_toml, "prefix": prefix}
+
+
+def unpack_server_zip(zip_path, name, eula):
+    """Extract a server zip into SERVERS_BASE/<name>, generating server.toml for vanilla
+    folders. Returns (ok, message, assigned_port)."""
+    ok, msg, info = inspect_server_zip(zip_path)
+    if not ok:
+        return False, msg, None
+    dir_ = server_dir(name)
+    os.makedirs(dir_, exist_ok=True)
+    try:
+        zf = zipfile.ZipFile(zip_path)
+        with zf:
+            prefix = info["prefix"]
+            for zinfolike in zf.infolist():
+                rel = zinfolike.filename[len(prefix):] if prefix and zinfolike.filename.startswith(prefix) else zinfolike.filename
+                if not rel or rel.endswith("/"):
+                    continue
+                target = os.path.normpath(os.path.join(dir_, rel))
+                if not target.startswith(dir_ + os.sep):
+                    continue  # refuse zip paths that escape the folder
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with zf.open(zinfolike) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+        port = next_free_port()
+        if not info["has_toml"]:
+            # a vanilla server folder: get a valid server.toml from horizon's own init,
+            # then point it at the imported world and a free port
+            tmpdir = tempfile.mkdtemp(prefix="import-init-", dir="/tmp")
+            try:
+                init_args = [horizon_bin(), "--dir", tmpdir, "init", "--yes"]
+                if eula:
+                    init_args.append("--eula")
+                proc = subprocess.run(init_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True, errors="replace", timeout=120)
+                if proc.returncode != 0:
+                    return False, "could not prepare the imported server: " + proc.stdout[-300:], None
+                shutil.copy(os.path.join(tmpdir, "server.toml"), os.path.join(dir_, "server.toml"))
+                if not os.path.isfile(os.path.join(dir_, "eula.txt")):
+                    shutil.copy(os.path.join(tmpdir, "eula.txt"), os.path.join(dir_, "eula.txt"))
+            finally:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+            set_toml_value("world", "name", '"%s"' % info["world_dir"], name)
+            set_toml_value("server", "port", str(port), name)
+            # keep the imported world playable: survival defaults unless server.properties said otherwise
+            try:
+                props = open(os.path.join(dir_, "server.properties")).read()
+                m = re.search(r"^gamemode=(.*)$", props, re.M)
+                if m and m.group(1).strip() in ("survival", "creative", "adventure", "spectator"):
+                    set_toml_value("world", "game_mode", '"%s"' % m.group(1).strip(), name)
+                m = re.search(r"^difficulty=(.*)$", props, re.M)
+                if m and m.group(1).strip() in ("peaceful", "easy", "normal", "hard"):
+                    set_toml_value("world", "difficulty", '"%s"' % m.group(1).strip(), name)
+            except OSError:
+                pass
+        else:
+            imported_port = server_port(name)
+            if imported_port and imported_port not in taken_ports(exclude=name):
+                port = imported_port
+            else:
+                set_toml_value("server", "port", str(port), name)
+        return True, "", port
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(dir_, ignore_errors=True)
+        return False, "import failed: %s" % e, None
+
+
+def register_imported_server(name, port):
+    DASH["servers"][name] = {"desired": "stopped", "toggles": {}}
+    write_dash_state()
+
+
+def inbox_server_zips():
+    """Zips dropped into the inbox folder that look like a server export."""
+    out = []
+    try:
+        for fn in sorted(os.listdir(INBOX_DIR)):
+            if not fn.lower().endswith(".zip"):
+                continue
+            path = os.path.join(INBOX_DIR, fn)
+            try:
+                ok, _, _ = inspect_server_zip(path)
+            except OSError:
+                ok = False
+            out.append({"file": fn, "bytes": os.path.getsize(path), "server": ok})
+    except OSError:
+        pass
+    return out
+
+
 def server_port(name=None):
     try:
         with open(server_toml_path(name)) as f:
@@ -922,6 +1084,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.handle_login()
         if method == "GET" and path == "/api/dash/servers":
             return self.send_json(self.servers_info())
+        if method == "GET" and path == "/api/dash/servers/inbox-zips":
+            return self.send_json({"zips": inbox_server_zips()})
+        if method == "GET" and path == "/api/dash/servers/export":
+            return self.server_export()
+        if method == "POST" and path == "/api/dash/servers/import":
+            return self.server_import_upload()
+        if method == "POST" and path == "/api/dash/servers/import-inbox":
+            return self.server_import_inbox()
         if method == "POST" and path == "/api/dash/servers/create":
             return self.server_create()
         if method == "POST" and path == "/api/dash/servers/switch":
@@ -1072,6 +1242,93 @@ class Handler(BaseHTTPRequestHandler):
         write_dash_state()
         return self.send_json({"ok": True, "name": name})
 
+    def server_export(self):
+        qs = urllib.parse.parse_qs(self.path.split("?", 1)[-1])
+        name = (qs.get("name") or [DASH["active"]])[0]
+        if not valid_server_name(name) or not is_initialized(name):
+            return self.send_error_json(400, "no such server")
+        tmp = export_server_zip(name)
+        try:
+            size = os.path.getsize(tmp)
+            stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition",
+                             'attachment; filename="%s-server-%s.zip"' % (name, stamp))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(tmp, "rb") as f:
+                shutil.copyfileobj(f, self.wfile)
+        finally:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+    def save_upload_temp(self, max_bytes=8 * 1024**3):
+        """Stream the request body to a temp file; returns (boundary, tmp_path)."""
+        ctype = self.headers.get("Content-Type", "")
+        m = re.search(r'boundary="?([^";]+)"?', ctype)
+        if "multipart/form-data" not in ctype or not m:
+            return None, None
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > max_bytes:
+            return None, None
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".upload", dir="/tmp")
+        remaining = length
+        while remaining > 0:
+            chunk = self.rfile.read(min(1024 * 1024, remaining))
+            if not chunk:
+                break
+            tmp.write(chunk)
+            remaining -= len(chunk)
+        tmp.close()
+        return m.group(1).encode(), tmp.name
+
+    def server_import_upload(self):
+        boundary, tmp_path = self.save_upload_temp()
+        if not tmp_path:
+            return self.send_error_json(400, "expected a multipart form upload")
+        try:
+            fields, zip_path = unpack_multipart(self_path=None, body_path=tmp_path, boundary=boundary)
+            if not zip_path:
+                msg = fields.get("error") or fields.get("upload_error") or "the upload has no zip file part"
+                return self.send_error_json(400, msg)
+            name = slugify(fields.get("name") or os.path.basename(zip_path).rsplit(".", 1)[0]) or "imported"
+            return self.finish_server_import(zip_path, name, fields.get("eula") == "1", delete_zip=zip_path)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+    def server_import_inbox(self):
+        params = json.loads(self.read_body() or b"{}")
+        fn = os.path.basename(str(params.get("file") or ""))
+        zip_path = os.path.join(INBOX_DIR, fn)
+        if not fn.lower().endswith(".zip") or not os.path.isfile(zip_path):
+            return self.send_error_json(400, "no such file in the inbox")
+        name = slugify(params.get("name") or fn.rsplit(".", 1)[0]) or "imported"
+        return self.finish_server_import(zip_path, name, bool(params.get("eula")), delete_zip=False)
+
+    def finish_server_import(self, zip_path, name, eula, delete_zip):
+        if not valid_server_name(name):
+            return self.send_error_json(400, "the name may only use a-z, 0-9 and dashes (1-24 chars)")
+        if os.path.exists(server_dir(name)) or name in DASH["servers"]:
+            return self.send_error_json(400, "a server named '%s' already exists" % name)
+        ok, msg, port = unpack_server_zip(zip_path, name, eula)
+        if delete_zip and zip_path.startswith("/tmp/"):
+            try:
+                os.unlink(zip_path)
+            except OSError:
+                pass
+        if not ok:
+            return self.send_error_json(400, msg)
+        register_imported_server(name, port)
+        return self.send_json({"ok": True, "name": name, "port": port,
+                               "message": "imported as '%s' on port %s — press Start when ready" % (name, port)})
+
     def server_switch(self):
         """Select which server the dashboard's tabs look at (does not start or stop anything)."""
         params = json.loads(self.read_body() or b"{}")
@@ -1085,7 +1342,7 @@ class Handler(BaseHTTPRequestHandler):
     def server_delete(self):
         params = json.loads(self.read_body() or b"{}")
         name = str(params.get("name") or "")
-        if not valid_server_name(name) or not os.path.isdir(server_dir(name)):
+        if not valid_server_name(name) or not (os.path.isdir(server_dir(name)) or name in DASH["servers"]):
             return self.send_error_json(400, "no such server")
         if read_api_endpoint(name)[0]:
             return self.send_error_json(400, "stop '%s' before deleting it" % name)
@@ -1390,6 +1647,56 @@ PANEL_ORIGIN = {}   # server name -> panel "127.0.0.1:PORT" from its last login 
 
 
 # ------------------------------------------------------------- zip extraction
+
+
+def unpack_multipart(self_path=None, body_path=None, boundary=None):
+    """Walk a saved multipart body: small form fields come back as a dict, the first
+    file part (a zip) is streamed to its own temp file. Returns (fields, zip_path|None)."""
+    fields = {}
+    zip_path = None
+    f = open(body_path, "rb")
+    mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    try:
+        start_marker = b"--" + boundary
+        if mm[:len(start_marker)] != start_marker:
+            return {"error": "not a valid multipart upload"}, None
+        delim = b"\r\n--" + boundary
+        pos = len(start_marker)
+        while True:
+            head_end = mm.find(b"\r\n\r\n", pos)
+            if head_end < 0:
+                break
+            headers = mm[pos:head_end].decode(errors="replace").lower()
+            content_start = head_end + 4
+            next_delim = mm.find(delim, content_start)
+            if next_delim < 0:
+                break
+            fn_m = re.search(r'filename="([^"]*)"', headers)
+            name_m = re.search(r'name="([^"]*)"', headers)
+            if fn_m:
+                # stream the file part out in chunks (it can be gigabytes)
+                suffix = ".zip" if fn_m.group(1).lower().endswith(".zip") else ".upload"
+                out = tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp")
+                cursor = content_start
+                while cursor < next_delim:
+                    out.write(mm[cursor:min(cursor + 1024 * 1024, next_delim)])
+                    cursor += 1024 * 1024
+                out.close()
+                zip_path = out.name
+                if not fn_m.group(1).lower().endswith(".zip"):
+                    os.unlink(zip_path)
+                    zip_path = None
+                    fields["upload_error"] = "please upload a .zip file"
+            elif name_m:
+                fields[name_m.group(1)] = mm[content_start:next_delim].decode(errors="replace").strip()
+            pos = next_delim + len(delim)
+            if mm[pos:pos + 2] == b"--":
+                break
+            pos += 2  # skip \r\n before the next part's headers
+        return fields, zip_path
+    finally:
+        mm.close()
+        f.close()
 
 
 def extract_prepared_zip(zip_path, boundary):

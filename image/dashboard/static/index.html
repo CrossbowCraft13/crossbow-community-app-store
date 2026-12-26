@@ -325,7 +325,70 @@ function serverPicker() {
   return el("div", {class:"row", style:"align-items:center; gap:6px"},
     sel,
     el("button", {onclick: showCreateServer}, "+ New server"),
+    el("button", {onclick: showImportServer}, "Import"),
     el("button", {class:"danger", onclick: deleteServer}, "Delete"));
+}
+
+async function showImportServer() {
+  const file = el("input", {type:"file", accept:".zip", style:"display:none"});
+  const name = el("input", {placeholder:"optional — taken from the zip otherwise"});
+  const eula = el("input", {type:"checkbox", style:"width:auto"});
+  const status = el("p", {class:"muted"});
+  const err = el("p", {class:"muted", style:"color:#ff8888"});
+  let inboxPick = null;
+  const inboxList = el("div", {style:"margin-top:6px"}, "…");
+  const fileBtn = el("button", {onclick: () => file.click()}, "Choose a .zip file…");
+  file.addEventListener("change", () => { if (file.files[0]) { fileBtn.textContent = file.files[0].name; inboxPick = null;
+    [...inboxList.querySelectorAll("button")].forEach(b => b.classList.remove("primary")); } });
+  const importBtn = el("button", {class:"primary", onclick: async () => {
+    importBtn.disabled = true;
+    try {
+      let res;
+      if (file.files && file.files[0]) {
+        const fd = new FormData();
+        fd.append("file", file.files[0]);
+        fd.append("name", name.value);
+        fd.append("eula", eula.checked ? "1" : "0");
+        status.textContent = "uploading and importing — this can take a while for big worlds…";
+        const r = await fetch("/api/dash/servers/import", {method:"POST", body: fd});
+        res = await r.json();
+        if (!r.ok) throw new Error(res.error || "import failed");
+      } else if (inboxPick) {
+        res = await api("/api/dash/servers/import-inbox", {method:"POST", body: JSON.stringify({file: inboxPick, name: name.value, eula: eula.checked})});
+      } else { throw new Error("pick a zip file or an inbox entry first"); }
+      overlay.remove();
+      toast(res.message || ("Imported as “" + res.name + "”"));
+      state = await api("/api/dash/state");
+      configCache = null;
+      renderApp();
+    } catch (e) { err.textContent = e.message; importBtn.disabled = false; status.textContent = ""; }
+  }}, "Import");
+  api("/api/dash/servers/inbox-zips").then(d => {
+    const zips = (d.zips || []).filter(z => z.server);
+    if (!zips.length) { inboxList.replaceChildren(el("span", {class:"muted"}, "no server zips found in the inbox folder")); return; }
+    inboxList.replaceChildren(el("p", {class:"muted", style:"margin:0"}, "or pick one dropped into the inbox folder:"),
+      ...zips.map(z => el("button", {onclick: e => {
+        inboxPick = z.file; file.value = ""; fileBtn.textContent = "Choose a .zip file…";
+        [...inboxList.querySelectorAll("button")].forEach(b => b.classList.remove("primary"));
+        e.target.classList.add("primary");
+      }}, z.file + " (" + fmtBytes(z.bytes) + ")")));
+  }).catch(() => inboxList.replaceChildren());
+  const overlay = el("div", {style:"position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:flex; align-items:center; justify-content:center"},
+    el("div", {class:"card", style:"max-width:480px; width:92%; max-height:90vh; overflow:auto"},
+      el("h2", {}, "Import a server"),
+      el("p", {class:"muted"}, "Bring in a server you exported from here, or a vanilla server folder zip ",
+        "(world + server.properties). The world, icon and player lists come over; backups and logs stay behind."),
+      el("div", {style:"display:flex; gap:8px; align-items:center; flex-wrap:wrap"}, fileBtn,
+        el("button", {onclick: () => window.location.href = "/api/dash/servers/export?name=" + encodeURIComponent(state.active)}, "⬇ Export current (" + state.active + ")")),
+      file,
+      el("label", {}, "Server name"), name,
+      inboxList,
+      el("div", {style:"display:flex; gap:8px; align-items:center; margin-top:8px"}, eula,
+        el("span", {class:"muted"}, "I accept the Minecraft EULA (needed for vanilla folder imports)")),
+      status, err,
+      el("div", {style:"margin-top:14px; display:flex; gap:8px"}, importBtn,
+        el("button", {onclick: () => overlay.remove()}, "Cancel"))));
+  document.body.append(overlay);
 }
 
 async function refreshServers() {
@@ -634,6 +697,7 @@ function renderServersCard() {
         : s.desired === "running" ? "starting… (port " + s.port + ")" : "stopped · port " + (s.port ?? "?")),
       el("span", {style:"flex:1"}),
       el("button", {class:"small", onclick: () => switchServer(s.name), disabled: s.active}, s.active ? "Selected" : "Select"),
+      el("button", {class:"small", onclick: () => window.location.href = "/api/dash/servers/export?name=" + encodeURIComponent(s.name)}, "Export"),
       el("button", {class:"small primary", onclick: () => serverCtl("start", s.name), disabled: s.running}, "Start"),
       el("button", {class:"small danger", onclick: () => serverCtl("stop", s.name), disabled: !s.running}, "Stop"));
   }));
