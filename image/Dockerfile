@@ -26,14 +26,25 @@ RUN mkdir -p /opt/playit \
         "https://github.com/playit-cloud/playit-agent/releases/download/v${PLAYIT_VERSION}/playit-cli-linux-amd64" \
     && chmod +x /opt/playit/playit /opt/playit/playit-cli
 
-# Bake the newest signed Horizon release at build time (HORIZON_VERSION: nightly, or a tag like
-# nightly-2026-12-06-11cd443). The install script verifies Horizon's signature and SHA-256 pins.
+# Bake a signed Horizon release at build time. HORIZON_VERSION=nightly follows the moving
+# tag through Horizon's installer; a dated tag (e.g. nightly-2026-12-24) is fetched straight
+# from that GitHub release and checked against its SHA256SUMS before install (the installer's
+# catalog only lists the moving nightly, but its --archive path takes any tarball).
 ARG HORIZON_VERSION=nightly
 COPY image/dashboard /opt/dashboard
 ADD https://dl.playhorizon.dev/install/install.sh /tmp/install.sh
 RUN chmod +x /tmp/install.sh \
-    && HOME=/seed sh /tmp/install.sh --version "$HORIZON_VERSION" \
-    && rm /tmp/install.sh \
+    && if [ "$HORIZON_VERSION" = "nightly" ]; then \
+         HOME=/seed sh /tmp/install.sh --version "$HORIZON_VERSION"; \
+       else \
+         curl -fsSL -o /tmp/horizon-server-linux-x86_64.tar.gz \
+           "https://github.com/horizon-rust/horizon/releases/download/${HORIZON_VERSION}/horizon-server-linux-x86_64.tar.gz" \
+         && curl -fsSL -o /tmp/SHA256SUMS \
+           "https://github.com/horizon-rust/horizon/releases/download/${HORIZON_VERSION}/SHA256SUMS" \
+         && (cd /tmp && grep "horizon-server-linux-x86_64.tar.gz" SHA256SUMS | sha256sum -c -) \
+         && HOME=/seed sh /tmp/install.sh --archive /tmp/horizon-server-linux-x86_64.tar.gz --version "$HORIZON_VERSION"; \
+       fi \
+    && rm -f /tmp/install.sh /tmp/horizon-server-linux-x86_64.tar.gz /tmp/SHA256SUMS \
     && mkdir -p /horizon /data/server /data/inbox \
     && chown -R 1000:1000 /data /horizon
 
